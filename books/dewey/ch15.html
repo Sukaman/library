@@ -68,7 +68,7 @@ ul{padding-left:1.4em}li{margin:.4em 0}
   <div class="tip">内容已加密存储。<br>密码只保存在本机浏览器，不上传任何服务器。</div>
 </div>
 <div id="app" style="display:none"></div>
-<script id="payload" type="application/json">{"iv": "5rS3X/gMqT0siASB", "data": "K8jv+NnUKjY21R2+AT413OK7ZvIfEwibxFDFQ/OqdRiyH4AtJQed2NtyEvid7KY9MR8kxG9Qy6NDdE+JFSJrze9+J5dGwaSaDHLzsG5qP/KERaIXlFFoVN2Pp6MKtBVb5zDFdtLVxPRwN4JVciqTcmUG8aAZb5VG82WEnV5PWlkuqeq2b5zkkxLZAe9MDoV2ZTX+DP3UJkU4/lzm619OXhEUfQzXFIA7I5+5aiKMV/ZNWDreM4lTifVUpbh8JzcPvb3LTgHkIILhUj2P5RwfzkSj6rsWTakYP8Fvk9yj+gdBRVETUotpI+ggEt60kSYzIzchc7xIfwncSNYntd5WAqt6AFrZu0QRkVu8bHNXOzI9+my66+0rg5AeJYZ9OjksZg7HF/j5gCFf6rPMzIIGAEG1+CX442LVVNu6eivPAFYcaRO6YclBZOJjGcVCw+wtjsGc/5o59HYYgQxuPHSY+dJx73I6nIRuJ+Srmd8fY7mEQqA74Jk7vtaZXGa0Ntkj0LPPO1stNxLM6Q0nFGDnb6s10glIctGaZiFODmI6jBCuJjd/nRlv5EEMsxa7a0VeB4N/63MP4N0qDeK41+W6RMWdC5Nck4zKbGvrMwA1zDMkwxHHcd5nPItrhjzvuQIoNmKhWeibgJz4psdEV9hKgOXeoSuqkh+kwjD28+fBXBPjJYQN7UQMP3ie3euaD0HVKYPwLSQc6ZR46afy318MxDSuVnjnD4jnuLEnEDOuNZR84COGGCQnbq21PTd3Bv0zK1Y=", "salt": "nqumhD2/BzB8t8ED/wL+ZQ==", "iter": 600000, "book": "dewey", "ch": 15}</script>
+<script id="payload" type="application/json">{"iv": "PdtlzZmWZgVBWzbD", "data": "AmaovK7UIzA5wD3XPwODOANUOcCMUS+P0bIrxXWcYcwShJJWrubVeI3yzJBseHLCOXCsJKB8EASX+ANb4kzMd5Qsv9ZnEoAqPbovtEJ6HZXhlUHUe56bBaEdhTSHwQRSD6e3lVoSljLmGIRXLKmrsdJcrit6dZaCCEMWPlvCAraMqdPjVII1M/5aRe/0SqQA+1S1qjuw2WcrONU7UL/srg4dibYB6WVNh04zIBKQa3ch/OoXS0j4AmcNB1dvdj69/bEyim7CbwovjMT2AaWNX3JbxewUWqrXX2vLgv8R3eA92QTLeirkqThlH9NMcIm8vMgleabb1A6LmY5AfLHgZJg+7W/4J4Qi0y6gwttVSZ2YiBtRj2cbY6EeJGWYwfKl/vINK8f/8rd3FkTTCFeW7/AcPQXtsCqOslHmMu2+d7hkM3w87Ucy8Z2Ehz+6oTNiZj6c3KfEC6XpGIfJhuZaF6R/aUuilFGJbakTIUZTYaef0fFs3EHjkEtFybadp0+Pq2tZAxn12gSTqnf+3wJkTW28pAK6g8VHi6iLp4Go56EoAABGhIRh8k8FlgEeVaUFtV09WsO/J/r7ScC9sKX8FBEfCJEwoNkpIM6C3PRkcJvKNAletBky0DSZnVYNuMXDBhGx1XS+f1ue2Ibp0yQs1AzgHlf0JkS2eBu+3bim9CT+EaLpqRXM9ScLQ1ZTfELLPa4sHSj3QNxv1TfNWKmDtH9N/ZpJVFJn3H9tAo5VSmciX3Gp43v/bGK44spXOfgDgGk=", "salt": "2xGAW3DE2Iqdv8RnSejt7g==", "iter": 600000, "book": "dewey", "ch": 15}</script>
 <script>
 const P = JSON.parse(document.getElementById('payload').textContent);
 const SALT = Uint8Array.from(atob(P.salt), c=>c.charCodeAt(0));
@@ -214,8 +214,28 @@ async function syncPush(){
 async function linkGist(){
   const tk=prompt('粘贴 GitHub Token（只需 gist 权限，用于同步阅读进度）：');
   if(!tk) return;
+  const exist=prompt('如果其他设备已经建过“进度 Gist”，粘贴它的 ID（可留空 = 新建一个）\n\nGist ID 在 Gist 页面网址末尾，例如 gist.github.com/你/【abc123...】');
   try{
-    // 建一个私有 gist 存进度
+    if(exist && exist.trim()){
+      const gid=exist.trim();
+      const r=await fetch('https://api.github.com/gists/'+gid,{headers:{Authorization:'Bearer '+tk}});
+      if(!r.ok){ alert('连不上该 Gist，请检查 ID 与 token 的 gist 权限'); return; }
+      const d=await r.json();
+      const f=d.files && d.files['progress.json'];
+      if(f){
+        const remote=JSON.parse(f.content||'{}');
+        const local=JSON.parse(localStorage.getItem(LS_POS)||'{}');
+        for(const k in remote){
+          if(!local[k] || (remote[k].at||0) > (local[k].at||0)) local[k]=remote[k];
+        }
+        localStorage.setItem(LS_POS, JSON.stringify(local));
+      }
+      localStorage.setItem(LS_TOKEN,tk);
+      localStorage.setItem(LS_GIST,gid);
+      alert('已连接已有进度 Gist，已合并其他设备的进度。');
+      location.reload();
+      return;
+    }
     const content=localStorage.getItem(LS_POS)||'{}';
     const r=await fetch('https://api.github.com/gists',{
       method:'POST',
@@ -227,7 +247,7 @@ async function linkGist(){
     const d=await r.json();
     localStorage.setItem(LS_TOKEN,tk);
     localStorage.setItem(LS_GIST,d.id);
-    alert('同步已开启。这台设备之后会自动同步阅读进度。');
+    alert('同步已开启。\n\n其他设备同步请粘贴这个 Gist ID：\n'+d.id);
     location.reload();
   }catch(e){ alert('网络错误：'+e.message); }
 }
