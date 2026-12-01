@@ -68,7 +68,7 @@ ul{padding-left:1.4em}li{margin:.4em 0}
   <div class="tip">内容已加密存储。<br>密码只保存在本机浏览器，不上传任何服务器。</div>
 </div>
 <div id="app" style="display:none"></div>
-<script id="payload" type="application/json">{"iv": "xfFtyXG8cX28le8A", "data": "AxAN7stoH+gGZ5Szb6OdtaqKoorpQsMjWd9iNfRX/wJ7/PobLF3HaaiWz9Ye0YV9M7McLEvRKTZOV3WIf57XeAnutVQYdUEUvDFJp5RVDMzoGZtvFTJLScb9pUHREOY4RksdP6mPMYCBJmI0EHiZogwnGpmRl7fSY/PjXKjhcA+FaIwxfmDWMYgIgfpsy45FIcP31gotCDNd+hRuVwDYoDuTNd4kXSOtsIL7ojBHY2Z2fkHthA6jNxYuyAnd1ESmUGvUrzGfZE2Yb4HqmaUkax3/oPtPhrzKaMDe776LLAvEStV/fTcJYMNYeIWEze8bhFmN8r79hfdeWiTfVJimPPIDvrV5R/ak2KGp0TZBLdSvmhJBZG/HkiGQBh5bMSFs7GN3SM29N6OZVXq59JuUKbr3Gzuvf5JX1/088XL/jjhsFN635HNBoB2dIN7jNn1Fl13Eh3NMdEfC/9hoabc2nMyvh7I92NB9i6GuW8BS4OS0oyZhFtrgAiDeYaPpPjczrzfbruAgotFWqrKfRciH92HeMd4wR8t953lzPAxX50RcgKAjGKYi7IcaI078ZOsu3npryXWoNZUVWtSjU/TkSsquvbp41BBtj08ePJ0ztg6NqemS2R7Otx9pm8FRfPWXVmH28q0yygEAi+pAuvb5fMQaxsC2PxkUb2ZLvfQVNV4nfquKa+e6xaqUaVpwI4D3VbbYr+Ep4K1Ruikzxq5P/3XNgfJVhZUzUA==", "salt": "2xGAW3DE2Iqdv8RnSejt7g==", "iter": 600000, "book": "dewey", "ch": 14}</script>
+<script id="payload" type="application/json">{"iv": "U12YI0ROhiFF1bFT", "data": "NShTWwBM/Fz1xxL1Tg4rmf7bXfyf9dvK5ENlB5ytlgtGNX1eGmHmJB+VpsvfFBEIgSJHo+YkCKExJrwxAYx2fxkXsbgclZY4lmuoM5//gk2uRBmdZvFkFgm3oA+7Q3snn/hANJHWFbAqcmcfgpGoIsl8ui01O+LkAH5tyL8l8y6Tg6Jzs0mMajgxE02DBEKMHvBjng/Grm6uVUvr1PUyUlkHRQJ7cRJoJ3DKp5uBZWu5KPjm6xSQNxnTARM9+rTJRxpfnH93RcQN3ZduYM4c0PqQkqbubQsj45BrVZvLbjO28kJ7OUx4fO1VqkjED5XFd3xnEP7qQICQ8jC5pbq4//KkvTM7YcWrEHcEQZPDW8eXgls7dMm7tbjErzj7HiIq+uAS57n9W1Fa9tXwucFREiIU+Tquc6UXoFqnIF6bpKNWOSWSA0yXAtO1TK5MeujYjX8U/8RtPygxfZAVr/zHztyT5tN4YUzYq9dNu04qBx42sv2oKuTasLRX9ZJY7F2xsp0ikRbNmKA2HiUn8Tfgk64+JVmAEWV37tQ9IxM5964IIujeblDAPiw3LaSJP+x4qRChgH8B2AppV6XhxOCLHjsYDxQaw7zF9uP4dHpZJX+hc7E4Gs6yw9JNQNUhHw9SAoYxNpVXrKkXCat/y8dYsJFmq1Ofb5lx3wJIh7yqvhnNSu6EIS6E6G5VDgUZgaIRx6UM9zWxco6agP5VnZbpt4ItubY3dCw7wA==", "salt": "zhDlJHvrpX8+JcCcwkA92A==", "iter": 600000, "book": "dewey", "ch": 14}</script>
 <script>
 const P = JSON.parse(document.getElementById('payload').textContent);
 const SALT = Uint8Array.from(atob(P.salt), c=>c.charCodeAt(0));
@@ -158,7 +158,17 @@ async function unlock(){
 (async function(){
   const saved = localStorage.getItem(LS_PW);
   if (saved) {
-    try { await syncPull(); show(await tryDecrypt(saved), null); return; } catch(e) { localStorage.removeItem(LS_PW); }
+    let txt = null;
+    try { txt = await tryDecrypt(saved); }
+    catch(e) {
+      // 只有确实解不开（密码错/内容已换）才清除；网络等其他错误不牵连
+      localStorage.removeItem(LS_PW);
+    }
+    if (txt !== null) {
+      try { await syncPull(); } catch(e) {}   // 同步失败不影响阅读
+      show(txt, null);
+      return;
+    }
   }
   document.getElementById('lock').style.display = 'block';
   const inp = document.getElementById('pw');

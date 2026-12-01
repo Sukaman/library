@@ -68,7 +68,7 @@ ul{padding-left:1.4em}li{margin:.4em 0}
   <div class="tip">内容已加密存储。<br>密码只保存在本机浏览器，不上传任何服务器。</div>
 </div>
 <div id="app" style="display:none"></div>
-<script id="payload" type="application/json">{"iv": "Grt7BQomVkLjkQ7a", "data": "6SRHolE5paSIsJdgz0GA6pANxlKhQ+a3QquauGZWJ20FQiZPVZrNTW3xlGJ+2g5DKKONoxsNzWF3v5qi1xuBHOK2LtP7sAMKwh1QCSypu6jQ2XtXJqO2gT6I9DtI/KNoUzWHviKP+1sXHafjdjIld6u8kWAGOONq1R8Vul5enNPgr3C4L6kvGlM8kpyQfQoshUcE+GAJ6F1L5qm61EnlWBiaJxiV7tWZxZ5hZgGmfzx+a1ZD4e2Q8zPKOe5sVALFXGxTJVubP4NID2tDnVNlpJs8Sg75L8iqo+jtFdt2StOlHy2QZUJBpWojGgFY1XDhOcmHF1n2Dt+VnygCsScKuzO6CB52sH4YiLFcHbeutKlIfnspg/w8MwQGwKoCDTPP8y9dESILpACh2kaKGjC497TI7oyK/1h7iD+Yn1JZBThv6C3FF4o2pK6Hv5Gq/5fF+1macwl3ZH+Fv8x8/tl6Ns3rlTRX8gZSnv493RmoEMuWtmeDjCpd6jBWxy8HDFHAUgKUX++r+JOnCQ2xv0GNL6eYO5AVGjfgd6ejhzQCcbruO5E+/YBXNZvlJPY3yO4lRvZIbkXxV00kdveid3OJXjja1DJV5Kh9eSOpxar7Tqx9z7OdmnbDX7r9kIGeFr+0rFa5D1T5Kis1A5chEQlT4dTXIkT80N53iIttZA//OuuTdRqtwPBaQrJNsXA4+Dl1dOuYTVGkpdQRlCbw4KJzoGdFIZwWMIecKDo+vlGy/Np1KUIinQgBLRf2QZ+udNWAP3YlZw==", "salt": "2xGAW3DE2Iqdv8RnSejt7g==", "iter": 600000, "book": "dewey", "ch": 26}</script>
+<script id="payload" type="application/json">{"iv": "V2vNS9WrfcWD8uwL", "data": "GPeyypQqdUtVejT1P8L9b9Tkv6NKNnaFU7tIK0110wfFGw6Mdu6iMEqhJy/SBnsFLDzJiewwO+08iLWQUa1BXLWu7mvnb3F3UCciU3UsFc5Rz4tJT+fY2KSL1/hiwicvTVkRlqniPujaB+j/5nQwR9DJLjD/L5qcxHa0sN8QZMDb5xtbky4m79Nut9eTeiKv1rkITgmFneXA+vQvYVzfUBjjOEHtKv3g/P3r0z5fQOYEKHgFhA/3r5ov/qdfc2jbbbpTEl5ALycQGQcbyooKBARlp9wGMu0vyr8HhCjem2x25cANoccgFtNBlEpgueE3mD8kli2zTMsfhKlI4IqKIFIUXkNVyQL7eupEQg1k0RvAnFtgetuf5Cv3289u/utwStaATWV+7u4W+UdVqQviOIC65mP3gY8wRzdaNJrBpWu9kvQvaZxjOsSzJesb2TzfZO/TkAHuJ67x678upIiutakvEGHYhe/cjlQ0VTCZ58SMR7EEwVCx5sU+Fxhb4py+WXAk4awmJJtyvZuvrMOIaYi7SzT0VbCiN1pgbaQ0fVEDp+u8geSghDwVhgm6IuvP9FlXvHrmD0F9yut2cHwEH1LTIlQwtDyqF4D6QkVdW89TrwslcVIN8Dhw2B24ngD4oaWm17upoyK5q9J8D/QA6jW0hdMNiTCgbJchYTpovrtpz3Q3Nn2ixhAetAUm5MejQG3LCDSBILIzG0G0a/mnPCr6I71SB7EF/nvAeWqkSZzTuYoRJ8sUOgcQ7SvqD5cL/F5k9w==", "salt": "zhDlJHvrpX8+JcCcwkA92A==", "iter": 600000, "book": "dewey", "ch": 26}</script>
 <script>
 const P = JSON.parse(document.getElementById('payload').textContent);
 const SALT = Uint8Array.from(atob(P.salt), c=>c.charCodeAt(0));
@@ -158,7 +158,17 @@ async function unlock(){
 (async function(){
   const saved = localStorage.getItem(LS_PW);
   if (saved) {
-    try { await syncPull(); show(await tryDecrypt(saved), null); return; } catch(e) { localStorage.removeItem(LS_PW); }
+    let txt = null;
+    try { txt = await tryDecrypt(saved); }
+    catch(e) {
+      // 只有确实解不开（密码错/内容已换）才清除；网络等其他错误不牵连
+      localStorage.removeItem(LS_PW);
+    }
+    if (txt !== null) {
+      try { await syncPull(); } catch(e) {}   // 同步失败不影响阅读
+      show(txt, null);
+      return;
+    }
   }
   document.getElementById('lock').style.display = 'block';
   const inp = document.getElementById('pw');
