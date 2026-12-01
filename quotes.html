@@ -1,0 +1,59 @@
+<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>我的摘抄</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fbf9f5;color:#23201c;font:17px/1.7 -apple-system,'PingFang SC',sans-serif}
+.wrap{max-width:42em;margin:0 auto;padding:1.4em 1.1em 4em}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:.85em;color:#888}
+h1{font-size:1.3em;margin:.5em 0}
+.tip{color:#888;font-size:.82em;margin-bottom:1em}
+.bar{display:flex;gap:.5em;margin:1em 0;flex-wrap:wrap}
+input[type=text]{flex:1;min-width:8em;padding:.6em .8em;border:1px solid #ccc;border-radius:6px;font-size:1em}
+button{padding:.55em .9em;border:1px solid #ccc;background:#fff;border-radius:6px;cursor:pointer;font-size:.9em}
+.danger{color:#b23b3b}
+.item{border:1px solid #e6e0d6;border-radius:8px;padding:1em;margin:.8em 0;background:#fff}
+.q{font-size:1.02em}
+.hl{background:#ffe08a}
+.note{color:#555;font-size:.92em;margin-top:.6em;padding-top:.6em;border-top:1px dashed #e6e0d6;white-space:pre-wrap}
+.src{color:#999;font-size:.75em;margin-top:.5em}
+.act{display:flex;gap:.4em;margin-top:.6em}
+.act button{padding:.3em .7em;font-size:.8em}
+</style></head><body><div class="wrap">
+<div class="top"><a href="index.html">← 书库</a><span>本机存储 · <a href="javascript:location.reload()">刷新</a></span></div>
+<h1>我的摘抄</h1>
+<div class="tip">图书馆与文献档案共用。存于本机浏览器，可搜索、改评语、删除、导出。</div>
+<div class="bar">
+ <input type="text" id="s" placeholder="搜原句或评语…">
+ <button onclick="doExport()">导出MD</button>
+ <button class="danger" onclick="clearAll()">清空</button>
+</div>
+<div id="out"></div>
+</div>
+<script>
+const QKEY='yg_quotes';
+function qLoad(){try{return JSON.parse(localStorage.getItem(QKEY)||'[]')}catch(e){return[]}}
+function qSave(a){localStorage.setItem(QKEY,JSON.stringify(a))}
+function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function hi(t,q){if(!q)return esc(t);const i=t.toLowerCase().indexOf(q.toLowerCase());
+ if(i<0)return esc(t);return esc(t.slice(0,i))+'<span class="hl">'+esc(t.slice(i,i+q.length))+'</span>'+esc(t.slice(i+q.length))}
+function render(q){
+ const a=qLoad().slice().reverse();
+ const f=a.filter(x=>!q||((x.t||'')+' '+(x.note||'')).toLowerCase().includes(q.toLowerCase()));
+ document.getElementById('out').innerHTML=f.length?f.map(x=>
+  `<div class="item"><div class="q">${hi(x.t||'',q)}</div>
+   ${x.note?`<div class="note">💭 ${esc(x.note)}</div>`:''}
+   <div class="src">${esc(x.src||'')} · ${new Date(x.tm).toLocaleDateString()}</div>
+   <div class="act"><button onclick="editNote('${x.id}')">改评语</button>
+    <button class="danger" onclick="delQ('${x.id}')">删除</button></div></div>`).join(''):'<div class="tip">还没有摘抄。读书时点右下角 ✎ 添加。</div>';
+}
+document.getElementById('s').addEventListener('input',e=>render(e.target.value.trim()));
+function delQ(id){if(!confirm('删除这条摘抄？'))return;qSave(qLoad().filter(x=>x.id!==id));render(document.getElementById('s').value.trim())}
+function editNote(id){const a=qLoad(),x=a.find(v=>v.id===id);if(!x)return;
+ const n=prompt('修改评语：',x.note||'');if(n===null)return;x.note=n.trim();qSave(a);render(document.getElementById('s').value.trim())}
+function clearAll(){if(!confirm('清空全部摘抄？不可撤销（建议先导出MD）'))return;qSave([]);render('')}
+function doExport(){const a=qLoad();if(!a.length){alert('没有摘抄');return}
+ const md=a.map(x=>`## ${x.t}\n\n${x.note?'> '+x.note+'\n\n':''}来源：${x.src||''} · ${new Date(x.tm).toLocaleDateString()}\n`).join('\n---\n\n');
+ const blob=new Blob(['# 我的摘抄\n\n'+md],{type:'text/markdown;charset=utf-8'});const u=URL.createObjectURL(blob);
+ const a2=document.createElement('a');a2.href=u;a2.download='我的摘抄.md';a2.click();URL.revokeObjectURL(u)}
+render('');
+</script></body></html>
