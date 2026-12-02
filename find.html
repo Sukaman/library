@@ -11,6 +11,14 @@ h1{font-size:1.25em;margin:.5em 0 .2em}
 input{width:100%;padding:.85em 1em;border:1px solid #ccc;border-radius:8px;font-size:1em;background:#fff}
 #n{color:#888;font-size:.85em;margin:.9em 0 .4em;min-height:1.2em}
 .r{border-bottom:1px solid #e6e0d6;padding:.9em 0}
+.r:last-child{border-bottom:0}
+.grp{margin:1.2em 0 .4em;border:1px solid #e6e0d6;border-radius:8px;overflow:hidden;background:#fff}
+.gh{display:flex;align-items:center;gap:.6em;padding:.7em .9em;background:#f3eee6;cursor:pointer;user-select:none}
+.gt{font-weight:600;font-size:.95em;color:#4a3f34;flex:1}
+.gc{font-size:.75em;color:#8a5a2b;background:#fff;border-radius:10px;padding:.1em .6em}
+.gx{font-size:.75em;color:#888}
+.gb{padding:0 .9em}
+.more{font-size:.78em;color:#999;padding:.7em 0;text-align:center}
 .s{color:#8a5a2b;font-size:.78em}
 .l{color:#999;font-size:.75em;margin-left:.4em}
 .q{margin:.35em 0 .5em}
@@ -81,15 +89,47 @@ document.getElementById('s').addEventListener('input',e=>{
     if(!q){n.textContent='';out.innerHTML='';return}
     const hits=[];
     for(let i=0;i<D.length;i++){ if(D[i].t.toLowerCase().indexOf(q.toLowerCase())>=0) hits.push(i) }
-    n.textContent='命中 '+hits.length+' 处'+(hits.length>60?'（显示前 60 条）':'');
-    out.innerHTML=hits.slice(0,60).map(i=>{
-      const r=D[i];
-      return `<div class="r"><div><span class="s">${esc(r.s)}</span><span class="l">${esc(r.l||'')}</span></div>
-      <div class="q">${hi(r.t,q)}</div>
-      <div class="act"><button class="pri" onclick="askQuote(${i})">摘抄整句</button></div></div>`;
+    n.textContent='命中 '+hits.length+' 处 · 按书分组';
+    // 按书分组
+    const groups={};
+    const order=[];
+    hits.forEach(i=>{
+      const bk=D[i].s||'（未知）';
+      if(!groups[bk]){groups[bk]=[];order.push(bk)}
+      groups[bk].push(i);
+    });
+    out.innerHTML=order.map((bk,gi)=>{
+      const ids=groups[bk];
+      const shown=ids.slice(0,30);
+      const more=ids.length>30?`<div class="more">还有 ${ids.length-30} 条未显示，换个更具体的词试试</div>`:'';
+      return `<div class="grp">
+        <div class="gh" onclick="toggleG(${gi})">
+          <span class="gt">${esc(bk)}</span>
+          <span class="gc">${ids.length} 条</span>
+          <span class="gx" id="gx${gi}">收起</span>
+        </div>
+        <div class="gb" id="gb${gi}">
+        ${shown.map(i=>{
+          const r=D[i];
+          return `<div class="r">
+            <div class="l">${esc(r.l||'')}</div>
+            <div class="q">${hi(r.t,q)}</div>
+            <div class="act"><button class="pri" onclick="askQuote(${i})">摘抄整句</button></div>
+          </div>`;
+        }).join('')}
+        ${more}
+        </div>
+      </div>`;
     }).join('');
   },220);
 });
+function toggleG(gi){
+  const b=document.getElementById('gb'+gi), x=document.getElementById('gx'+gi);
+  if(!b) return;
+  const hidden=b.style.display==='none';
+  b.style.display=hidden?'block':'none';
+  x.textContent=hidden?'收起':'展开';
+}
 </script>
 <script src="quote_sync.js"></script>
 </body></html>
