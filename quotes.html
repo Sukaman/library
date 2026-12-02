@@ -45,9 +45,10 @@ body{padding-top:2.4em}
 <!-- GLOBAL_NAV_END --><div class="wrap">
 <div class="top"><a href="index.html">← 书库</a><span>本机存储 · <a href="javascript:location.reload()">刷新</a></span></div>
 <h1>我的摘抄</h1>
-<div class="tip">图书馆与文献档案共用。存于本机浏览器，可搜索、改评语、删除、导出。</div>
+<div class="tip"><span id="syncst">☁ 未开启同步</span> · 图书馆与文献档案共用。存于本机浏览器，可搜索、改评语、删除、导出。</div>
 <div class="bar">
  <input type="text" id="s" placeholder="搜原句或评语…">
+ <button onclick="gSetup()">同步设置</button>
  <button onclick="doExport()">导出MD</button>
  <button class="danger" onclick="clearAll()">清空</button>
 </div>
@@ -71,13 +72,97 @@ function render(q){
     <button class="danger" onclick="delQ('${x.id}')">删除</button></div></div>`).join(''):'<div class="tip">还没有摘抄。读书时点右下角 ✎ 添加。</div>';
 }
 document.getElementById('s').addEventListener('input',e=>render(e.target.value.trim()));
-function delQ(id){if(!confirm('删除这条摘抄？'))return;qSave(qLoad().filter(x=>x.id!==id));render(document.getElementById('s').value.trim())}
+function delQ(id){if(!confirm('删除这条摘抄？'))return;qSave(qLoad().filter(x=>x.id!==id));render(document.getElementById('s').value.trim());if(typeof gPush==='function')gPush()}
 function editNote(id){const a=qLoad(),x=a.find(v=>v.id===id);if(!x)return;
- const n=prompt('修改评语：',x.note||'');if(n===null)return;x.note=n.trim();qSave(a);render(document.getElementById('s').value.trim())}
-function clearAll(){if(!confirm('清空全部摘抄？不可撤销（建议先导出MD）'))return;qSave([]);render('')}
+ const n=prompt('修改评语：',x.note||'');if(n===null)return;x.note=n.trim();qSave(a);render(document.getElementById('s').value.trim());if(typeof gPush==='function')gPush()}
+function clearAll(){if(!confirm('清空全部摘抄？不可撤销（建议先导出MD）'))return;qSave([]);render('');if(typeof gPush==='function')gPush()}
 function doExport(){const a=qLoad();if(!a.length){alert('没有摘抄');return}
  const md=a.map(x=>`## ${x.t}\n\n${x.note?'> '+x.note+'\n\n':''}来源：${x.src||''} · ${new Date(x.tm).toLocaleDateString()}\n`).join('\n---\n\n');
  const blob=new Blob(['# 我的摘抄\n\n'+md],{type:'text/markdown;charset=utf-8'});const u=URL.createObjectURL(blob);
  const a2=document.createElement('a');a2.href=u;a2.download='我的摘抄.md';a2.click();URL.revokeObjectURL(u)}
 render('');
-</script></body></html>
+</script>
+<script>
+/* ===== Gist 跨设备同步 ===== */
+const G_TOKEN='yg_ghtoken', G_GID='yg_gistid', G_SYNC='yg_sync_on';
+function gReady(){ return !!(localStorage.getItem(G_TOKEN) && localStorage.getItem(G_GID)) }
+function gUpdateStatus(){
+  const el=document.getElementById('syncst'); if(!el) return;
+  if(gReady()){ el.textContent='☁ 已开启同步'; el.style.color='#4a7c59'; }
+  else { el.textContent='☁ 未开启同步'; el.style.color='#999'; }
+}
+async function gPull(){
+  if(!gReady()) return false;
+  try{
+    const r=await fetch('https://api.github.com/gists/'+localStorage.getItem(G_GID),
+      {headers:{'Authorization':'Bearer '+localStorage.getItem(G_TOKEN)}});
+    if(!r.ok) return false;
+    const d=await r.json();
+    const f=d.files&&d.files['quotes.json']; if(!f) return false;
+    const remote=JSON.parse(f.content||'[]');
+    // 按 id 合并，取较新
+    const local=qLoad(), map={};
+    local.forEach(x=>map[x.id]=x);
+    remote.forEach(x=>{ if(!map[x.id]||(x.tm||0)>(map[x.id].tm||0)) map[x.id]=x; });
+    const merged=Object.values(map).sort((a,b)=>(a.tm||0)-(b.tm||0));
+    qSave(merged); return true;
+  }catch(e){ return false }
+}
+async function gPush(){
+  if(!gReady()) return false;
+  try{
+    const content=JSON.stringify(qLoad());
+    const r=await fetch('https://api.github.com/gists/'+localStorage.getItem(G_GID),{
+      method:'PATCH',
+      headers:{'Authorization':'Bearer '+localStorage.getItem(G_TOKEN),'Content-Type':'application/json'},
+      body:JSON.stringify({files:{'quotes.json':{content:content}}})
+    });
+    return r.ok;
+  }catch(e){ return false }
+}
+async function gSetup(){
+  const tk=prompt('粘贴 GitHub Token（需要 gist 权限）：\n\n如果没有，去 github.com/settings/tokens 建一个，勾选 gist。');
+  if(!tk) return;
+  const exist=prompt('如果其他设备已经建过「摘抄 Gist」，粘贴它的 ID；\n留空则新建一个。\n\n（Gist ID 是 gist 网址最后那串字符）');
+  try{
+    if(exist&&exist.trim()){
+      const gid=exist.trim();
+      const r=await fetch('https://api.github.com/gists/'+gid,{headers:{'Authorization':'Bearer '+tk}});
+      if(!r.ok){ alert('连不上该 Gist，检查 ID 和 token 权限'); return }
+      const d=await r.json();
+      const f=d.files&&d.files['quotes.json'];
+      if(f){
+        const remote=JSON.parse(f.content||'[]');
+        const local=qLoad(), map={};
+        local.forEach(x=>map[x.id]=x);
+        remote.forEach(x=>{ if(!map[x.id]||(x.tm||0)>(map[x.id].tm||0)) map[x.id]=x; });
+        qSave(Object.values(map).sort((a,b)=>(a.tm||0)-(b.tm||0)));
+      }
+      localStorage.setItem(G_TOKEN,tk); localStorage.setItem(G_GID,gid);
+      alert('已连接，已合并其他设备的摘抄。'); gUpdateStatus(); render('');
+      return;
+    }
+    const content=JSON.stringify(qLoad());
+    const r=await fetch('https://api.github.com/gists',{
+      method:'POST',
+      headers:{'Authorization':'Bearer '+tk,'Content-Type':'application/json'},
+      body:JSON.stringify({description:'我的摘抄（私人图书馆）',public:false,
+        files:{'quotes.json':{content}}})
+    });
+    if(!r.ok){ alert('token 无效或缺少 gist 权限'); return }
+    const d=await r.json();
+    localStorage.setItem(G_TOKEN,tk); localStorage.setItem(G_GID,d.id);
+    alert('同步已开启。\n\n其他设备同步时，请粘贴这个 Gist ID：\n\n'+d.id);
+    gUpdateStatus();
+  }catch(e){ alert('网络错误：'+e.message) }
+}
+function gOff(){
+  if(!confirm('关闭同步？\n\n本地摘抄保留，但不再与其他设备同步。')) return;
+  localStorage.removeItem(G_TOKEN); localStorage.removeItem(G_GID);
+  gUpdateStatus(); alert('已关闭同步');
+}
+/* 启动：先拉一次 */
+setTimeout(async()=>{ if(await gPull()) render(document.getElementById('s').value.trim()); gUpdateStatus(); },300);
+</script>
+
+</body></html>
