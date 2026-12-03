@@ -47,7 +47,10 @@ mark{background:#ffe08a;padding:0}
 <h1>全库检索</h1>
 <div class="tip">输入关键词 → 定位到所在整句 → 可整句摘抄（存本机，与摘抄页、手机同步）</div>
 <input id="s" placeholder="例如：心理想象 / 精细加工 / autonomy" autocomplete="off">
-<div id="n"></div><div id="bstat" style="color:#999;font-size:.78em;margin-bottom:.4em">图书库加载中…</div><div id="out"></div>
+<div id="n"></div><div style="color:#999;font-size:.78em;margin-bottom:.4em">
+<span id="bstat">书库加载中…</span>
+<button id="enbtn" onclick="loadEnBooks()" style="margin-left:.6em;border:1px solid #d8cfc0;background:#fff;color:#8a5a2b;border-radius:4px;padding:.15em .5em;font-size:.95em;cursor:pointer">+ 英文书库（8.5MB）</button>
+</div><div id="out"></div>
 </div>
 <div id="qmodal"><div id="qbox">
  <h3>加入摘抄</h3>
@@ -64,27 +67,53 @@ const D=JSON.parse(document.getElementById('data').textContent);
 const MAIN_N=D.length;          // 主库句数（教材+档案）
 let BD=null;                    // 图书库（异步加载）
 const QKEY='yg_quotes';
-// 异步加载图书库，加载完重建 D 并刷新当前搜索结果
+// 把书库分片并入 D
+function mergeBooks(j){
+  const books=j.books||[], slugs=j.slugs||[], sents=j.s||[];
+  for(const x of sents){
+    const slug=slugs[x[1]]||'';
+    const chno=x[3]||0;
+    const url = slug ? `/library/books/${slug}/`+(chno?`ch${String(chno).padStart(2,'0')}.html`:'index.html') : '';
+    D.push({t:x[0], s:books[x[1]]||'', l:x[2]||'', u:url});
+  }
+  return sents.length;
+}
+function refreshSearch(){
+  const q=(document.getElementById('s').value||'').trim();
+  if(q) document.getElementById('s').dispatchEvent(new Event('input'));
+}
+// 中文书库：自动加载（约 1.1MB）
 (async function(){
   const st=document.getElementById('bstat');
   try{
-    const r=await fetch('_books.json');
-    const j=await r.json();
-    const books=j.books||[], slugs=j.slugs||[], sents=j.s||[];
-    for(const x of sents){
-      const slug=slugs[x[1]]||'';
-      const chno=x[3]||0;
-      const url = slug ? `/library/books/${slug}/`+(chno?`ch${String(chno).padStart(2,'0')}.html`:'index.html') : '';
-      D.push({t:x[0], s:books[x[1]]||'', l:x[2]||'', u:url});
-    }
-    BD=D.slice(MAIN_N);
-    if(st) st.textContent=`图书库已加载 ${BD.length} 句`;
-    const q=(document.getElementById('s').value||'').trim();
-    if(q) document.getElementById('s').dispatchEvent(new Event('input'));
+    const j=await (await fetch('_books.json')).json();
+    const n=mergeBooks(j);
+    if(st) st.textContent=`中文书库 ${n} 句已就绪`;
+    refreshSearch();
   }catch(e){
-    if(st) st.textContent='图书库加载失败（仅搜教材+档案）';
+    if(st) st.textContent='中文书库加载失败';
   }
 })();
+// 英文书库：按钮触发（约 8.5MB）
+let _enLoading=false, _enLoaded=false;
+async function loadEnBooks(){
+  if(_enLoading||_enLoaded) return;
+  _enLoading=true;
+  const btn=document.getElementById('enbtn'), st=document.getElementById('bstat');
+  if(btn) btn.textContent='英文书库加载中…';
+  try{
+    const j=await (await fetch('_books_en.json')).json();
+    const n=mergeBooks(j);
+    _enLoaded=true;
+    if(btn) btn.style.display='none';
+    if(st) st.textContent=`中文书库 + 英文书库 ${n} 句已就绪`;
+    refreshSearch();
+  }catch(e){
+    if(btn) btn.textContent='英文书库加载失败，点击重试';
+  }finally{
+    _enLoading=false;
+  }
+}
 function qLoad(){try{return JSON.parse(localStorage.getItem(QKEY)||'[]')}catch(e){return[]}}
 function qSave(a){localStorage.setItem(QKEY,JSON.stringify(a))}
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
