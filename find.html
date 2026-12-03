@@ -67,7 +67,7 @@ const D=[];                     // 全部记录（主库 + 书库，运行时填
 let MAIN_N=0;                   // 主库句数（教材+档案）
 const QKEY='yg_quotes';
 // ===== 本地缓存（IndexedDB）：数据按内容 hash 存本机，下次打开秒开 =====
-const CACHE_VER={"_main.json":"2036604adb55","_books.json":"8327fa914f16","_books_en.json":"3d920d5848d4"};
+const CACHE_VER={"_main.json":"2036604adb55","_books.json":"026d3c1cd949","_books_en.json":"51a7cf29e281"};
 const DB_NAME='libraryFind', STORE='json';
 let _db=null;
 function openDB(){
@@ -117,12 +117,15 @@ async function loadJSON(name){
 }
 // 把书库分片并入 D
 function mergeBooks(j){
-  const books=j.books||[], slugs=j.slugs||[], sents=j.s||[];
-  for(const x of sents){
+  const books=j.books||[], slugs=j.slugs||[], sents=j.s||[], us=j.u||[];
+  for(let i=0;i<sents.length;i++){
+    const x=sents[i];
     const slug=slugs[x[1]]||'';
-    const chno=x[3]||0;
-    // 生成同一套短码：L:slug:chNN:0（章级，无段号）
-    const url = slug ? `L:${slug}:`+(chno?`ch${String(chno).padStart(2,'0')}`:'index')+':0' : '';
+    let url=us[i];
+    if(url===undefined){   // 老缓存分片没有 u 字段 → 回退旧逻辑
+      const chno=x[3]||0;
+      url = slug ? `L:${slug}:`+(chno?`ch${String(chno).padStart(2,'0')}`:'index')+':0' : '';
+    }
     D.push({t:x[0], s:books[x[1]]||'', l:x[2]||'', u:url});
   }
   return sents.length;
