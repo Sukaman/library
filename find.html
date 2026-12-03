@@ -65,8 +65,56 @@ mark{background:#ffe08a;padding:0}
 <script>
 const D=JSON.parse(document.getElementById('data').textContent);
 const MAIN_N=D.length;          // 主库句数（教材+档案）
-let BD=null;                    // 图书库（异步加载）
 const QKEY='yg_quotes';
+// ===== 本地缓存（IndexedDB）：数据按内容 hash 存本机，下次打开秒开 =====
+const CACHE_VER={"_books.json":"8327fa914f16","_books_en.json":"3d920d5848d4"};
+const DB_NAME='libraryFind', STORE='json';
+let _db=null;
+function openDB(){
+  return new Promise((res,rej)=>{
+    if(_db) return res(_db);
+    const rq=indexedDB.open(DB_NAME,1);
+    rq.onupgradeneeded=()=>{ rq.result.createObjectStore(STORE) };
+    rq.onsuccess=()=>{ _db=rq.result; res(_db) };
+    rq.onerror=()=>rej(rq.error);
+  });
+}
+async function cacheGet(k){
+  try{
+    const db=await openDB();
+    return await new Promise((res,rej)=>{
+      const t=db.transaction(STORE,'readonly').objectStore(STORE).get(k);
+      t.onsuccess=()=>res(t.result||null); t.onerror=()=>rej(t.error);
+    });
+  }catch(e){ return null }
+}
+async function cacheSet(k,v){
+  try{
+    const db=await openDB();
+    return await new Promise((res,rej)=>{
+      const t=db.transaction(STORE,'readwrite').objectStore(STORE).put(v,k);
+      t.onsuccess=()=>res(true); t.onerror=()=>rej(t.error);
+    });
+  }catch(e){ return false }
+}
+// 先查本机缓存 → 没有再联网（按内容 hash 作 key，数据不变就一直命中）
+async function loadJSON(name){
+  const ver=CACHE_VER[name]||'0';
+  const key=name+'@'+ver;
+  const hit=await cacheGet(key);
+  if(hit){ return {data:hit, fromCache:true} }
+  const j=await (await fetch(name+'?v='+ver)).json();
+  await cacheSet(key,j);
+  // 顺手清掉旧版本的同名缓存，避免越堆越大
+  try{
+    const db=await openDB();
+    const ks=await new Promise(r=>{const q=db.transaction(STORE,'readonly').objectStore(STORE).getAllKeys();q.onsuccess=()=>r(q.result||[])});
+    for(const k of ks){ if(k.startsWith(name+'@') && k!==key){
+      db.transaction(STORE,'readwrite').objectStore(STORE).delete(k);
+    } }
+  }catch(e){}
+  return {data:j, fromCache:false};
+}
 // 把书库分片并入 D
 function mergeBooks(j){
   const books=j.books||[], slugs=j.slugs||[], sents=j.s||[];
@@ -87,9 +135,10 @@ function refreshSearch(){
 (async function(){
   const st=document.getElementById('bstat');
   try{
-    const j=await (await fetch('_books.json?v=1796287682')).json();
-    const n=mergeBooks(j);
-    if(st) st.textContent=`中文书库 ${n} 句已就绪`;
+    if(st) st.textContent='中文书库加载中…';
+    const r=await loadJSON('_books.json');
+    const n=mergeBooks(r.data);
+    if(st) st.textContent=`中文书库 ${n} 句${r.fromCache?'（本地缓存）':'已就绪'}`;
     refreshSearch();
   }catch(e){
     if(st) st.textContent='中文书库加载失败';
@@ -103,11 +152,11 @@ async function loadEnBooks(){
   const btn=document.getElementById('enbtn'), st=document.getElementById('bstat');
   if(btn) btn.textContent='英文书库加载中…';
   try{
-    const j=await (await fetch('_books_en.json?v=1796287682')).json();
-    const n=mergeBooks(j);
+    const r=await loadJSON('_books_en.json');
+    const n=mergeBooks(r.data);
     _enLoaded=true;
     if(btn) btn.style.display='none';
-    if(st) st.textContent=`中文书库 + 英文书库 ${n} 句已就绪`;
+    if(st) st.textContent=`中文 + 英文书库 ${n} 句${r.fromCache?'（本地缓存）':'已就绪'}`;
     refreshSearch();
   }catch(e){
     if(btn) btn.textContent='英文书库加载失败，点击重试';
