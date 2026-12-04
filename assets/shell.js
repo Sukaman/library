@@ -26,6 +26,7 @@ function show(htmlText, pw){
   app.innerHTML = htmlText;
   app.style.display = 'block';
   document.getElementById('lock').style.display = 'none';
+  const boot = document.getElementById('boot'); if (boot) boot.style.display = 'none';
   // 标题也从解密内容取（页面 <title> 保持中性，避免泄漏）
   const h1 = app.querySelector('h1');
   const who = app.querySelector('.meta span');
@@ -168,6 +169,14 @@ async function unlock(){
 
 (async function(){
   const saved = localStorage.getItem(LS_PW);
+  // 加载慢时给反馈，避免用户以为卡死（大章节 400KB+，国内网络可能要十几秒）
+  const _bt = setTimeout(function(){
+    const tip = document.getElementById('boottip');
+    const boot = document.getElementById('boot');
+    if (tip && boot && boot.style.display !== 'none') {
+      tip.textContent = '仍在加载…网络慢时可稍候，或刷新重试';
+    }
+  }, 5000);
   if (saved) {
     let txt = null;
     try { txt = await tryDecrypt(saved); }
@@ -176,12 +185,15 @@ async function unlock(){
       localStorage.removeItem(LS_PW);
     }
     if (txt !== null) {
+      clearTimeout(_bt);
       try { await syncPull(); } catch(e) {}   // 同步失败不影响阅读
       show(txt, null);
       return;
     }
   }
   document.getElementById('lock').style.display = 'block';
+  clearTimeout(_bt);
+  const boot = document.getElementById('boot'); if (boot) boot.style.display = 'none';
   const inp = document.getElementById('pw');
   inp.focus();
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') unlock(); });
