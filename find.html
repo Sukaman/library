@@ -175,26 +175,33 @@ function refreshSearch(){
     if(st) st.textContent=`已就绪：主库 ${MAIN_N} + 中文书 ${n} 句`
       + (tips.length?'（'+tips.join('，')+'）':'');
     refreshSearch();
+    // 英文书库自动后台加载（2026-12-04）：原来只有「点按钮才加载」，
+    // 用户不点就搜不到 67,362 句英文，表现为"搜不全"。首次约 8.5MB，
+    // 之后走 IndexedDB 缓存秒开。延迟 1.2 秒，不阻塞首屏。
+    setTimeout(function(){ loadEnBooks(); }, 1200);
   }catch(e){
     if(st) st.textContent='数据加载失败，请刷新重试';
   }
 })();
-// 英文书库：按钮触发（约 8.5MB）
+// 英文书库：默认自动后台加载，也可点按钮
 let _enLoading=false, _enLoaded=false;
 async function loadEnBooks(){
   if(_enLoading||_enLoaded) return;
   _enLoading=true;
   const btn=document.getElementById('enbtn'), st=document.getElementById('bstat');
   if(btn) btn.textContent='英文书库加载中…';
+  if(st) st.textContent=`已就绪：主库 ${MAIN_N} + 中文书 ${D.length-MAIN_N} 句 ｜ 英文书库加载中…`;
   try{
     const r=await loadJSON('_books_en.json');
     const n=mergeBooks(r.data);
     _enLoaded=true;
     if(btn) btn.style.display='none';
-    if(st) st.textContent=`中文 + 英文书库 ${n} 句${r.fromCache?'（本地缓存）':'已就绪'}`;
+    if(st) st.textContent=`已就绪：主库 ${MAIN_N} + 中文书 ${D.length-n} + 英文书 ${n} 句`
+      + (r.fromCache?'（本地缓存）':'');
     refreshSearch();
   }catch(e){
     if(btn) btn.textContent='英文书库加载失败，点击重试';
+    if(st) st.textContent=`已就绪：主库 ${MAIN_N} + 中文书 ${D.length-MAIN_N} 句（英文书库未加载）`;
   }finally{
     _enLoading=false;
   }
