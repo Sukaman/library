@@ -88,8 +88,21 @@ const G_TOKEN='yg_ghtoken', G_GID='yg_gistid', G_SYNC='yg_sync_on';
 function gReady(){ return !!(localStorage.getItem(G_TOKEN) && localStorage.getItem(G_GID)) }
 function gUpdateStatus(){
   const el=document.getElementById('syncst'); if(!el) return;
-  if(gReady()){ el.textContent='☁ 已开启同步'; el.style.color='#4a7c59'; }
-  else { el.textContent='☁ 未开启同步'; el.style.color='#999'; }
+  if(gReady()){
+    const gid=localStorage.getItem(G_GID)||'';
+    el.textContent='☁ 已开启同步 · '+gid.slice(0,8)+'…（点此复制 ID）';
+    el.title='点击复制完整 Gist ID，填到其他设备的「同步设置」里';
+    el.style.color='#4a7c59'; el.style.cursor='pointer';
+    el.onclick=function(){
+      const txt='Gist ID：'+gid+'\n\n在其他设备点「同步设置」，第二个框粘贴这个 ID，\nToken 必须是同一个 GitHub 账号的。';
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(gid).then(()=>alert('已复制到剪贴板。\n\n'+txt),()=>prompt('手动复制：',gid));
+      } else { prompt('手动复制：',gid); }
+    };
+  } else {
+    el.textContent='☁ 未开启同步 · 点「同步设置」连接';
+    el.style.color='#999'; el.style.cursor='default'; el.onclick=null;
+  }
 }
 async function gPull(){
   if(!gReady()) return false;
@@ -103,9 +116,12 @@ async function gPull(){
     // 按 id 合并，取较新
     const local=qLoad(), map={};
     local.forEach(x=>map[x.id]=x);
+    const before=Object.keys(map).length;
     remote.forEach(x=>{ if(!map[x.id]||(x.tm||0)>(map[x.id].tm||0)) map[x.id]=x; });
     const merged=Object.values(map).sort((a,b)=>(a.tm||0)-(b.tm||0));
-    qSave(merged); return true;
+    qSave(merged);
+    gPull.lastAdded=(merged.length-before);   // 从远端新增了几条，供调用方提示
+    return true;
   }catch(e){ return false }
 }
 async function gPush(){
@@ -131,6 +147,7 @@ async function gSetup(){
       if(!r.ok){ alert('连不上该 Gist，检查 ID 和 token 权限'); return }
       const d=await r.json();
       const f=d.files&&d.files['quotes.json'];
+      const before=qLoad().length;
       if(f){
         const remote=JSON.parse(f.content||'[]');
         const local=qLoad(), map={};
@@ -139,7 +156,15 @@ async function gSetup(){
         qSave(Object.values(map).sort((a,b)=>(a.tm||0)-(b.tm||0)));
       }
       localStorage.setItem(G_TOKEN,tk); localStorage.setItem(G_GID,gid);
-      alert('已连接，已合并其他设备的摘抄。'); gUpdateStatus(); render('');
+      const after=qLoad().length;
+      // 关键修复（2026-12-04）：合并后必须推回去，否则另一台设备永远看不到这边的摘抄
+      const pushed=await gPush();
+      gUpdateStatus(); render('');
+      alert('已连接 Gist ' + gid.slice(0,8) + '…\n\n'
+        + '从云端合并：+' + (after-before) + ' 条\n'
+        + '现有摘抄：' + after + ' 条\n'
+        + (pushed ? '已把合并结果推回云端，其他设备刷新即可看到。'
+                  : '！推回云端失败（检查 token 的 gist 权限），本地已合并但云端未更新。'));
       return;
     }
     const content=JSON.stringify(qLoad());
@@ -161,7 +186,23 @@ function gOff(){
   localStorage.removeItem(G_TOKEN); localStorage.removeItem(G_GID);
   gUpdateStatus(); alert('已关闭同步');
 }
-/* 启动：先拉一次 */
-setTimeout(async()=>{ if(await gPull()) render(document.getElementById('s').value.trim()); gUpdateStatus(); },300);
+/* 启动：先拉一次。合并到新条目时在状态栏显式提示，别让用户以为没同步 */
+setTimeout(async()=>{
+  const ok=await gPull();
+  if(ok){
+    render(document.getElementById('s').value.trim());
+    const add=gPull.lastAdded||0;
+    if(add>0){
+      const el=document.getElementById('syncst');
+      if(el){
+        const orig=el.textContent;
+        el.textContent='☁ 已从云端同步 +'+add+' 条';
+        el.style.color='#8a5a2b';
+        setTimeout(gUpdateStatus,6000);
+      }
+    }
+  }
+  gUpdateStatus();
+},300);
 </script>
 </body></html>
