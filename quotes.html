@@ -12,6 +12,19 @@ input[type=text]{flex:1;min-width:8em;padding:.6em .8em;border:1px solid #ccc;bo
 button{padding:.55em .9em;border:1px solid #ccc;background:#fff;border-radius:6px;cursor:pointer;font-size:.9em}
 .danger{color:#b23b3b}
 .item{border:1px solid #e6e0d6;border-radius:8px;padding:1em;margin:.8em 0;background:#fff}
+.grp{border:1px solid #e6e0d6;border-radius:10px;margin:.9em 0;background:#fff;overflow:hidden}
+.grp-h{padding:.75em 1em;cursor:pointer;background:#faf7f1;font-weight:600;display:flex;align-items:center;gap:.5em;user-select:none}
+.grp-h:hover{background:#f3ede2}
+.grp-h .cnt{color:#999;font-weight:400;font-size:.85em}
+.grp-b{padding:.2em 1em 1em}
+.grp.col .grp-b{display:none}
+.grp .item{border:0;border-bottom:1px dashed #eee;border-radius:0;margin:0;padding:.8em 0}
+.grp .item:last-child{border-bottom:0}
+.qstar{color:#e6a700;margin-right:.3em}
+.sortbar{display:flex;gap:.5em;align-items:center;margin:.5em 0;color:#888;font-size:.85em}
+.sortbar button{padding:.3em .7em;border:1px solid #ddd;background:#fff;border-radius:6px;cursor:pointer;font-size:.9em}
+.sortbar button.on{background:#8a5a2b;color:#fff;border-color:#8a5a2b}
+.g-empty{color:#999;padding:1em;text-align:center}
 .q{font-size:1.02em}
 .hl{background:#ffe08a}
 .note{color:#555;font-size:.92em;margin-top:.6em;padding-top:.6em;border-top:1px dashed #e6e0d6;white-space:pre-wrap}
@@ -61,16 +74,80 @@ function qSave(a){localStorage.setItem(QKEY,JSON.stringify(a))}
 function esc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 function hi(t,q){if(!q)return esc(t);const i=t.toLowerCase().indexOf(q.toLowerCase());
  if(i<0)return esc(t);return esc(t.slice(0,i))+'<span class="hl">'+esc(t.slice(i,i+q.length))+'</span>'+esc(t.slice(i+q.length))}
-function render(q){
- const a=qLoad().slice().reverse();
- const f=a.filter(x=>!q||((x.t||'')+' '+(x.note||'')).toLowerCase().includes(q.toLowerCase()));
- document.getElementById('out').innerHTML=f.length?f.map(x=>
-  `<div class="item"><div class="q">${hi(x.t||'',q)}</div>
+/* 分组：书按书名(url)，文献按主题(topic 字段)；默认全折叠；
+   搜索自动展开命中组；标星在组内置顶。 */
+let GRP_MODE='book';   // book | topic
+const OPEN_GRPS={};    // 用户手动展开状态（搜索时临时强制展开）
+function groupOf(x){
+  if(GRP_MODE==='topic'){
+    // 文献按主题；书没有主题 → 归入书名（保持可见）
+    if(x.type==='paper' && x.topic) return x.topic;
+    if(!x.type && /\/lit-archive\/papers\//.test(x.url||'') && x.topic) return x.topic;
+    return bookName(x);
+  }
+  return bookName(x);
+}
+function bookName(x){
+  // 优先用 url 里的 slug/book；新摘抄有 book 字段在 src 里
+  const u=x.url||'';
+  let m=u.match(/\/books\/([^/]+)\//);
+  if(m){
+    if(x.book) return x.book;
+    return m[1];
+  }
+  if(/\/papers\//.test(u)) return '论文摘抄';
+  // 老数据无 url：从 src 提取（' · ' 前）
+  return (x.src||'未分类').split(' · ')[0];
+}
+function isStarred(id){
+  try{return (JSON.parse(localStorage.getItem('yg_starred')||'[]')).some(s=>String(s.id)===String(id))}catch(e){return false}
+}
+function itemHTML(x,q){
+  const star=isStarred(x.id)?'<span class="qstar" title="已标星">★</span>':'';
+  return `<div class="item" data-sid="${esc(x.id)}"><div class="q">${star}${hi(x.t||'',q)}</div>
    ${x.note?`<div class="note">💭 ${esc(x.note)}</div>`:''}
    <div class="src">${esc(x.src||'')} · ${new Date(x.tm).toLocaleDateString()}</div>
    <div class="act"><button onclick="editNote('${x.id}')">改评语</button>
-    <button class="danger" onclick="delQ('${x.id}')">删除</button></div></div>`).join(''):'<div class="tip">还没有摘抄。读书时点右下角 ✎ 添加。</div>';
+    <button class="danger" onclick="delQ('${x.id}')">删除</button></div></div>`;
 }
+function render(q){
+  const a=qLoad().slice().reverse();
+  const f=a.filter(x=>!q||((x.t||'')+' '+(x.note||'')+' '+(x.src||'')+' '+(x.topic||'')).toLowerCase().includes(q.toLowerCase()));
+  const out=document.getElementById('out');
+  if(!f.length){out.innerHTML='<div class="g-empty">还没有摘抄。读书时点右下角 ✎ 添加。</div>';return}
+  // 分组
+  const groups={};
+  f.forEach(x=>{const g=groupOf(x);(groups[g]=groups[g]||[]).push(x)});
+  // 组内：标星置顶，其余按时间倒序（f 已倒序，稳定处理）
+  for(const g in groups){
+    groups[g].sort((u,v)=>{
+      const su=isStarred(u.id)?1:0, sv=isStarred(v.id)?1:0;
+      if(su!==sv) return sv-su;
+      return (v.tm||0)-(u.tm||0);
+    });
+  }
+  // 组顺序：按各组最新 tm 倒序
+  const names=Object.keys(groups).sort((a,b)=>{
+    const ma=Math.max(...groups[a].map(x=>x.tm||0)), mb=Math.max(...groups[b].map(x=>x.tm||0));
+    return mb-ma;
+  });
+  const html=names.map((name,i)=>{
+    const open=!!q||!!OPEN_GRPS[name];   // 搜索时全展开
+    const n=groups[name].length;
+    const items=groups[name].map(x=>itemHTML(x,q)).join('');
+    return `<div class="grp ${open?'':'col'}" data-g="${esc(name)}">
+      <div class="grp-h" onclick="toggleGrp('${esc(name).replace(/'/g,"\\'")}')">
+        <span>${open?'▾':'▸'}</span><span>${esc(name)}</span><span class="cnt">${n} 条</span></div>
+      <div class="grp-b">${items}</div></div>`;
+  }).join('');
+  out.innerHTML=`<div class="sortbar">
+      <span>分组：</span>
+      <button class="${GRP_MODE==='book'?'on':''}" onclick="setGrp('book')">按书</button>
+      <button class="${GRP_MODE==='topic'?'on':''}" onclick="setGrp('topic')">按主题</button>
+      <span style="margin-left:auto">共 ${f.length} 条 / ${names.length} 组</span></div>`+html;
+}
+function toggleGrp(name){OPEN_GRPS[name]=!OPEN_GRPS[name];render(document.getElementById('s').value.trim())}
+function setGrp(mode){GRP_MODE=mode;render(document.getElementById('s').value.trim())}
 document.getElementById('s').addEventListener('input',e=>render(e.target.value.trim()));
 function delQ(id){if(!confirm('删除这条摘抄？'))return;qSave(qLoad().filter(x=>x.id!==id));render(document.getElementById('s').value.trim());if(typeof gPush==='function')gPush()}
 function editNote(id){const a=qLoad(),x=a.find(v=>v.id===id);if(!x)return;
