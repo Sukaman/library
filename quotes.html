@@ -76,13 +76,56 @@ function hi(t,q){if(!q)return esc(t);const i=t.toLowerCase().indexOf(q.toLowerCa
  if(i<0)return esc(t);return esc(t.slice(0,i))+'<span class="hl">'+esc(t.slice(i,i+q.length))+'</span>'+esc(t.slice(i+q.length))}
 /* 分组：书按书名(url)，文献按主题(topic 字段)；默认全折叠；
    搜索自动展开命中组；标星在组内置顶。 */
+/* ---- 大主题映射：文献 id → 主主题（由 references.json 生成，勿手改） ----
+   2026-12-07 YG 指定：按主题分组只到「大主题」这一级，小主题不入分组。
+   重新生成：跑 _tm.py 或手工改 references.json 的「主主题」后同步此处。 */
+const TOPIC_MAP={
+  1:"特长教育",2:"特长教育",3:"特长教育",4:"特长教育",5:"特长教育",6:"特长教育",
+  7:"特长教育",8:"特长教育",9:"国际教育",10:"国际教育",11:"国际教育",12:"国际教育",
+  13:"身体哲学",14:"身体哲学",15:"国际教育",16:"国际教育",17:"国际教育",18:"国际教育",
+  19:"国际教育",20:"特长教育",21:"特长教育",22:"特长教育",23:"特长教育",24:"特长教育",
+  25:"特长教育",26:"特长教育",27:"特长教育",28:"特长教育",29:"特长教育",30:"特长教育",
+  31:"特长教育",32:"国际教育",33:"国际教育",34:"国际教育",36:"国际教育",37:"政治哲学",
+  38:"教育伦理学",39:"语文",40:"语文",41:"语文",42:"语文",43:"语文",
+  44:"语文",45:"Goldman 可靠性主义与社会认识论",46:"Goldman 可靠性主义与社会认识论",47:"Goldman 可靠性主义与社会认识论",48:"Goldman 可靠性主义与社会认识论",49:"杜威教育哲学",
+  50:"杜威教育哲学",51:"杜威教育哲学",52:"杜威教育哲学",53:"国际教育",54:"教育心理学"
+};
+const TMAP_V='20261207a';
+/* 大主题白名单：只在「src 首段正好等于某个大主题」时才认，
+   不做模糊匹配，避免把书名（dewey 之类）误当主题 */
+const BIGTOPICS={'特长教育':1,'国际教育':1,'语文':1,'身体哲学':1,'政治哲学':1,
+  '教育伦理学':1,'教育心理学':1,'杜威教育哲学':1,'Goldman 可靠性主义与社会认识论':1};
+/* 旧摘抄回填：老数据写入时 topic 为空（论文页加密、.meta 未渲染就读了），
+   这里按 url 里的 papers/{id}.html 补上大主题。只跑一次，TMAP_V 变化才重跑。 */
+function migrateTopics(){
+  if(localStorage.getItem('yg_topicmap_v')===TMAP_V) return 0;
+  const a=qLoad(); let n=0;
+  a.forEach(function(x){
+    let big='';
+    const m=(x.url||'').match(/\/papers\/(\d+)\.html/);
+    if(m) big=TOPIC_MAP[m[1]]||'';
+    if(!big && x.type!=='book'){
+      // url 抓不到 id 时退一步：src 首段是否正好是大主题
+      const seg=String(x.src||'').split(/\s*[·|]\s*/)[0].split(/\s*\/\s*/)[0].trim();
+      if(BIGTOPICS[seg]) big=seg;
+    }
+    if(big && topicOf(x)!==big){ x.topic=big; n++; }
+  });
+  if(n) qSave(a);
+  localStorage.setItem('yg_topicmap_v',TMAP_V);
+  return n;
+}
 let GRP_MODE='book';   // book | topic
 const OPEN_GRPS={};    // 用户手动展开状态（搜索时临时强制展开）
 function topicOf(x){
-  // 主题可以来自显式 topic 字段（论文），也兼容老数据的「主题」数组
-  if(x.topic) return String(x.topic).trim();
-  if(Array.isArray(x.主题) && x.主题.length) return x.主题.join(' / ');
-  return '';
+  // 主题可以来自显式 topic 字段（论文），也兼容老数据的「主题」数组；
+  // 只取大主题（'A / B' 的第一段）——小主题不入分组，见 TMAP_V 注释
+  let t='';
+  if(x.topic) t=String(x.topic);
+  else if(Array.isArray(x.主题) && x.主题.length) t=x.主题.join(' / ');
+  t=t.trim();
+  if(!t) return '';
+  return t.split(/\s*\/\s*/)[0].trim() || t;
 }
 function groupOf(x){
   if(GRP_MODE==='topic'){
@@ -163,7 +206,10 @@ function doExport(){const a=qLoad();if(!a.length){alert('没有摘抄');return}
  const md=a.map(x=>`## ${x.t}\n\n${x.note?'> '+x.note+'\n\n':''}来源：${x.src||''} · ${new Date(x.tm).toLocaleDateString()}\n`).join('\n---\n\n');
  const blob=new Blob(['# 我的摘抄\n\n'+md],{type:'text/markdown;charset=utf-8'});const u=URL.createObjectURL(blob);
  const a2=document.createElement('a');a2.href=u;a2.download='我的摘抄.md';a2.click();URL.revokeObjectURL(u)}
+/* 先回填旧摘抄的大主题，再渲染 */
+const __mig=migrateTopics();
 render('');
+if(__mig){setTimeout(function(){try{if(typeof gPush==='function')gPush()}catch(e){}},1200)}
 </script>
 <script>
 /* ===== Gist 跨设备同步 ===== */
