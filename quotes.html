@@ -78,24 +78,30 @@ function hi(t,q){if(!q)return esc(t);const i=t.toLowerCase().indexOf(q.toLowerCa
    搜索自动展开命中组；标星在组内置顶。 */
 let GRP_MODE='book';   // book | topic
 const OPEN_GRPS={};    // 用户手动展开状态（搜索时临时强制展开）
+function topicOf(x){
+  // 主题可以来自显式 topic 字段（论文），也兼容老数据的「主题」数组
+  if(x.topic) return String(x.topic).trim();
+  if(Array.isArray(x.主题) && x.主题.length) return x.主题.join(' / ');
+  return '';
+}
 function groupOf(x){
   if(GRP_MODE==='topic'){
-    // 文献按主题；书没有主题 → 归入书名（保持可见）
-    if(x.type==='paper' && x.topic) return x.topic;
-    if(!x.type && /\/lit-archive\/papers\//.test(x.url||'') && x.topic) return x.topic;
-    return bookName(x);
+    const t=topicOf(x);
+    // 有主题即按主题分组；无主题（书）退回书名，保证仍可见
+    return t || bookName(x);
   }
   return bookName(x);
 }
 function bookName(x){
-  // 优先用 url 里的 slug/book；新摘抄有 book 字段在 src 里
   const u=x.url||'';
-  let m=u.match(/\/books\/([^/]+)\//);
-  if(m){
-    if(x.book) return x.book;
-    return m[1];
+  const m=u.match(/\/books\/([^/]+)\//);
+  if(m) return x.book || m[1];
+  // 论文：优先用写入时的 book 字段（题名），不再把所有论文挤进同一个组
+  if(x.book) return x.book;
+  if(/\/papers\//.test(u)){
+    const n=u.match(/\/papers\/(\d+)\.html/);
+    return n?('论文 #'+n[1]):'论文摘抄';
   }
-  if(/\/papers\//.test(u)) return '论文摘抄';
   // 老数据无 url：从 src 提取（' · ' 前）
   return (x.src||'未分类').split(' · ')[0];
 }
