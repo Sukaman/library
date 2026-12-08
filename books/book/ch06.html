@@ -73,13 +73,18 @@ mark.fx{background:#ffe9a8;color:inherit;padding:0}
 .hit-flash{background:#fff4d6!important;outline:1px solid #ffd98a;border-radius:3px;scroll-margin-top:5em}
 mark.kw{background:#ff9f1a;color:#000;padding:0 .12em;border-radius:2px;font-weight:700;-webkit-text-fill-color:#000}
 @media(max-width:600px){body{font-size:17px;line-height:1.9}.wrap{padding:1.4em 1.1em 5em}}
-</style>
-  <script data-sw-register>if ('serviceWorker' in navigator) {
+</style>  <script data-sw-register>if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/library/sw.js', {scope: '/library/'}).then(reg => {
-    // 每次联网打开后台检查更新
-    if (navigator.onLine && reg.active) reg.active.postMessage('CHECK_UPDATE');
+    const ensure = () => { if (navigator.serviceWorker.controller)
+      navigator.serviceWorker.controller.postMessage('ENSURE_CACHE'); };
+    // install 完成时 controller 才就位：首次安装监听 controllerchange 补缓存
+    if (navigator.serviceWorker.controller) ensure();
+    else navigator.serviceWorker.addEventListener('controllerchange', ensure, {once:true});
+    // 每次联网打开后台检查更新 + 补全缓存（弱网下 install 可能没缓存全）
+    if (navigator.onLine && reg.active) { reg.active.postMessage('CHECK_UPDATE'); ensure(); }
     window.addEventListener('online', () => {
       if (reg.active) reg.active.postMessage('CHECK_UPDATE');
+      ensure();
     });
   }).catch(() => {});
 }</script>
