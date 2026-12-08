@@ -1,0 +1,859 @@
+<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="图书馆">
+<meta name="theme-color" content="#fbf9f5">
+<link rel="manifest" href="../../manifest.json">
+<link rel="apple-touch-icon" href="../../assets/icon-180.png">
+<link rel="icon" href="../../assets/icon-192.png">
+<title>私人图书馆</title><style>
+@keyframes bootspin{to{transform:rotate(360deg)}}
+:root{--ink:#23201c;--sub:#6b6560;--paper:#fbf9f5;--rule:#e6e0d6;--accent:#8a5a2b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);
+ font:18px/1.95 "Songti SC","Source Han Serif CN",Georgia,"Times New Roman",serif}
+.wrap{max-width:43em;margin:0 auto;padding:2.2em 1.4em 5em}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+header.top{border-bottom:1px solid var(--rule);padding:.6em 0;margin-bottom:2em;
+ font-size:.85em;color:var(--sub);display:flex;gap:1em;flex-wrap:wrap;justify-content:space-between}
+header.top .r{color:var(--sub);font-size:.95em;cursor:pointer}
+h1{font-size:1.6em;line-height:1.5;margin:.2em 0 .6em;font-weight:600}
+.meta{color:var(--sub);font-size:.85em;margin-bottom:2.4em;line-height:1.7}
+.meta span{margin-right:1em}
+p{margin:0 0 1.35em;text-align:justify}
+nav.chap{display:flex;justify-content:space-between;gap:1em;
+ border-top:1px solid var(--rule);margin-top:3em;padding-top:1.4em;font-size:.9em}
+nav.chap a{flex:1}nav.chap a.next{text-align:right}
+.toc{list-style:none;padding:0}
+.toc li{border-bottom:1px solid var(--rule)}
+.toc a{display:block;padding:.85em .2em;font-size:1em}
+.toc .n{color:var(--sub);font-size:.8em;margin-right:.7em}
+.toc .done{color:#4a7c59;font-size:.75em;margin-left:.5em}
+.toc li.cur a{font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(17em,1fr));gap:1.2em;margin-top:2em}
+.card{border:1px solid var(--rule);border-radius:8px;padding:1.2em;background:#fff}
+.card h3{margin:.1em 0 .4em;font-size:1.05em;line-height:1.5}
+.card .a{color:var(--sub);font-size:.82em;margin-bottom:.7em}
+.card .t{font-size:.75em;color:var(--accent)}
+input.search{width:100%;padding:.7em .9em;border:1px solid var(--rule);border-radius:6px;
+ font-size:.95em;background:#fff;margin-bottom:1.4em}
+table{border-collapse:collapse;width:100%;margin:1.2em 0;font-size:.88em;line-height:1.6}
+th,td{border:1px solid var(--rule);padding:.5em .6em;text-align:left;vertical-align:top}
+th{background:#f3eee6;font-weight:600}
+blockquote{margin:1.4em 0;padding:.6em 1em;border-left:3px solid var(--accent);background:#f7f3ec;color:var(--sub);font-size:.92em}
+blockquote p{margin:0}
+code{background:#f0ebe3;padding:.1em .3em;border-radius:3px;font-size:.9em}
+h2{font-size:1.25em;margin:2.2em 0 .8em;padding-bottom:.3em;border-bottom:1px solid var(--rule)}
+h3{font-size:1.05em;margin:1.8em 0 .6em;color:#4a3f34}
+h4{font-size:.98em;margin:1.4em 0 .5em}
+ul{padding-left:1.4em}li{margin:.4em 0}
+#lock{max-width:22em;margin:14vh auto;text-align:center;padding:2em}
+#lock h1{font-size:1.3em;margin-bottom:1.6em}
+#lock input{width:100%;padding:.9em 1em;border:1px solid var(--rule);border-radius:6px;
+ font-size:1em;margin-bottom:.9em;background:#fff;text-align:center;letter-spacing:.2em}
+#lock button{width:100%;padding:.9em;border:0;border-radius:6px;background:var(--accent);
+ color:#fff;font-size:1em;cursor:pointer}
+#lock .err{color:#b23b3b;font-size:.85em;min-height:1.4em;margin-top:.8em}
+#lock .tip{color:var(--sub);font-size:.78em;margin-top:2em;line-height:1.6}
+#loading{text-align:center;color:var(--sub);padding:3em 0;font-size:.9em}
+#findfab{position:fixed;right:1.1em;bottom:1.4em;width:3.1em;height:3.1em;border-radius:50%;
+ background:var(--accent);color:#fff;border:0;font-size:1.05em;cursor:pointer;z-index:60;
+ box-shadow:0 2px 10px rgba(0,0,0,.22);display:flex;align-items:center;justify-content:center}
+#findbar{position:fixed;left:0;right:0;bottom:0;z-index:70;display:none;gap:.4em;
+ padding:.55em .7em;background:#fffef9;border-top:1px solid var(--rule);align-items:center;
+ box-shadow:0 -2px 10px rgba(0,0,0,.08)}
+#findbar input{flex:1;min-width:0;padding:.5em .7em;border:1px solid var(--rule);
+ border-radius:6px;font-size:.95em;background:#fff}
+#findbar button{border:1px solid var(--rule);background:#fff;border-radius:6px;
+ padding:.45em .6em;font-size:.9em;cursor:pointer;white-space:nowrap}
+#findcount{font-size:.78em;color:var(--sub);min-width:3.2em;text-align:center}
+mark.fx{background:#ffe9a8;color:inherit;padding:0}
+.hit-flash{background:#fff4d6!important;outline:1px solid #ffd98a;border-radius:3px;scroll-margin-top:5em}
+mark.kw{background:#ff9f1a;color:#000;padding:0 .12em;border-radius:2px;font-weight:700;-webkit-text-fill-color:#000}
+@media(max-width:600px){body{font-size:17px;line-height:1.9}.wrap{padding:1.4em 1.1em 5em}}
+</style>
+  <script data-sw-register>if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/library/sw.js', {scope: '/library/'}).then(reg => {
+    // 全库缓存由前台分批慢补：页面有完整网络栈，不受 SW install 超时限制。
+    // 读 sw-manifest 拿清单，逐批 fetch + caches.put，已缓存的跳过。
+    const ensureAll = async () => {
+      if (!navigator.onLine || !self.caches) return;
+      try {
+        const m = await (await fetch('/library/sw-manifest.json?t=' + Date.now(), {cache:'no-store'})).json();
+        // 缓存名跟随当前清单版本，避免 SW 更新后前台还往旧缓存写
+        const c = await caches.open('library-' + m.version);
+        const have = new Set((await c.keys()).map(r => { const u=new URL(r.url);u.search='';u.hash='';return u.href; }));
+        const base = new URL('/library/', location.href).href;
+        const miss = m.pages.filter(p => !have.has(new URL(p, base).href));
+        for (let i=0; i<miss.length; i+=4) {
+          const batch = miss.slice(i, i+4);
+          await Promise.all(batch.map(async p => {
+            const key = new URL(p, base).href;
+            try { const r = await fetch(key, {cache:'no-store'}); if (r.ok) await c.put(key, r.clone()); } catch(e) {}
+          }));
+        }
+      } catch(e) {}
+    };
+    if (navigator.onLine) ensureAll();
+    window.addEventListener('online', ensureAll);
+    if (reg.active) reg.active.postMessage('CHECK_UPDATE');
+  }).catch(() => {});
+}</script>
+</head><body>
+
+<!-- GLOBAL_NAV_START -->
+<style>
+#gnav{position:fixed;top:0;left:0;right:0;z-index:80;display:flex;gap:0;justify-content:center;
+ background:#fbf9f5;border-bottom:1px solid #e6e0d6;box-shadow:0 1px 4px rgba(0,0,0,.04);
+ font:14px/1 -apple-system,'PingFang SC',sans-serif;padding:.55em 0}
+#gnav a{color:#6b6560;text-decoration:none;padding:.35em .9em;border-right:1px solid #e6e0d6}
+#gnav a:last-child{border-right:0}
+#gnav a.cur{color:#8a5a2b;font-weight:600}
+#gnav a:hover{color:#8a5a2b}
+body{padding-top:2.4em}
+</style>
+<div id="gnav">
+ <a href="https://sukaman.github.io/library/?v=1796743620" class="cur-lib">书库</a>
+ <a href="https://sukaman.github.io/lit-archive/" class="cur-arch">文献档案</a>
+ <a href="https://sukaman.github.io/library/find.html?v=1796743620">检索</a>
+ <a href="https://sukaman.github.io/library/quotes.html?v=1796743620">我的摘抄</a>
+</div>
+<script>
+(function(){
+  var p=location.pathname;
+  if(p.indexOf('/lit-archive/')>=0){document.querySelector('#gnav .cur-arch').classList.add('cur')}
+  else{document.querySelector('#gnav .cur-lib').classList.add('cur')}
+})();
+</script>
+<!-- GLOBAL_NAV_END -->
+<div id="boot" style="padding:80px 24px;text-align:center;color:#8a8378;font:15px/1.8 system-ui,-apple-system,'Microsoft YaHei',sans-serif">
+  <div style="display:inline-block;width:26px;height:26px;border:3px solid #e8e2d6;border-top-color:#b8a888;border-radius:50%;animation:bootspin .8s linear infinite"></div>
+  <div style="margin-top:14px">正在加载并解密…</div>
+  <div id="boottip" style="margin-top:6px;font-size:12px;color:#b0a898"></div>
+</div>
+
+<div id="lock" style="display:none">
+  <h1>私人图书馆</h1>
+  <input type="password" id="pw" placeholder="请输入密码" autocomplete="current-password">
+  <button onclick="unlock()">进入</button>
+  <div class="err" id="err"></div>
+  <div class="tip">内容已加密存储。<br>密码只保存在本机浏览器，不上传任何服务器。</div>
+</div>
+<div id="app" style="display:none"></div>
+<button id="findfab" onclick="toggleFind()" style="display:none" title="页内查找">🔍</button>
+<div id="findbar">
+  <input id="findq" placeholder="页内查找…" oninput="doFind(this.value)" autocomplete="off">
+  <span id="findcount"></span>
+  <button onclick="jumpFind(-1)">↑</button>
+  <button onclick="jumpFind(1)">↓</button>
+  <button onclick="toggleFind()">✕</button>
+</div>
+<script id="payload" type="application/json">{"iv": "A0eOwbPTs/1UZcN0", "data": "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", "salt": "zhDlJHvrpX8+JcCcwkA92A==", "iter": 600000, "book": "knowledgeina", "ch": 18}</script>
+<!-- STAR_SYSTEM_START -->
+<style>
+.star-btn{position:fixed;right:1.1em;bottom:8.6em;width:3.1em;height:3.1em;border-radius:50%;border:0;font-size:1.2em;cursor:pointer;z-index:61;display:none;align-items:center;justify-content:center;box-shadow:0 2px 10px rgba(0,0,0,.22);background:#fff;color:#bbb}
+.star-btn.on{background:#e6a700;color:#fff}
+.pitem.starred .star,.plist li.starred .star{color:#e6a700;margin-right:.3em}
+.pitem.starred{background:#fffaf0}
+.readmark{color:#188038;margin-right:.3em;font-size:.9em}
+.pitem.read .pt,.plist li.read{color:#188038}
+.pitem.read,.plist li.read{opacity:.82}
+#starst{position:fixed;right:1.1em;bottom:12.4em;font-size:.72em;color:#999;z-index:60;display:none;background:rgba(255,255,255,.9);padding:.15em .5em;border-radius:8px}
+</style>
+<div id="starbtn" class="star-btn" title="标星（再点取消）">☆</div>
+<div id="starst"></div>
+<script>
+/* 星标 + 阅读进度：与摘抄共用同一个 Gist（yg_ghtoken/yg_gistid），
+   三个文件并存：quotes.json（摘抄，摘抄系统自己管）/ stars.json / reading.json。
+   - 星标：[{id,tm,del?}]  重标更新 tm → 置顶
+   - 阅读：{id:{t:滚动比例 0-1, at:时间}}  t>=0.95 视为已读
+   本脚本一次 PATCH 同时提交 stars.json + reading.json，不碰 quotes.json。 */
+const sKEY='yg_starred', sRKEY='yg_reading', S_GTOKEN='yg_ghtoken', S_GID='yg_gistid';
+function sLoad(){try{return JSON.parse(localStorage.getItem(sKEY)||'[]')}catch(e){return[]}}
+function sSave(a){localStorage.setItem(sKEY,JSON.stringify(a))}
+function rLoad(){try{return JSON.parse(localStorage.getItem(sRKEY)||'{}')}catch(e){return{}}}
+function rSave(o){localStorage.setItem(sRKEY,JSON.stringify(o))}
+function sReady(){return !!(localStorage.getItem(S_GTOKEN)&&localStorage.getItem(S_GID))}
+function sHas(id){return sLoad().findIndex(x=>String(x.id)===String(id))}
+
+// 从 Gist 拉 stars.json + reading.json（与摘抄 gPull 同频）
+async function sPull(){
+  if(!sReady()) return false;
+  try{
+    const r=await fetch('https://api.github.com/gists/'+localStorage.getItem(S_GID),
+      {headers:{'Authorization':'Bearer '+localStorage.getItem(S_GTOKEN)}});
+    if(!r.ok) return false;
+    const d=await r.json();
+
+    // stars.json
+    const f=d.files&&d.files['stars.json'];
+    if(f){
+      const remote=JSON.parse(f.content||'[]');
+      const local=sLoad(), map={};
+      local.forEach(x=>map[String(x.id)]=x);
+      remote.forEach(x=>{ if(!map[String(x.id)]||(x.tm||0)>(map[String(x.id)].tm||0)) map[String(x.id)]=x; });
+      sSave(Object.values(map).filter(x=>!x.del));
+    }
+
+    // reading.json（按 at 取较新）
+    const rf=d.files&&d.files['reading.json'];
+    if(rf){
+      const remote=JSON.parse(rf.content||'{}');
+      const local=rLoad();
+      for(const k in remote){ if(!local[k]||(remote[k].at||0)>(local[k].at||0)) local[k]=remote[k]; }
+      rSave(local);
+    }
+    return true;
+  }catch(e){ return false }
+}
+
+// 统一推送：stars + reading 一起提交（PATCH 不动 quotes.json）
+let sPushTimer=null;
+async function sPushAll(){
+  if(!sReady()) return false;
+  try{
+    const starsRaw=JSON.parse(localStorage.getItem(sKEY+'_raw')||'[]');
+    const stars=starsRaw.length?starsRaw:sLoad();
+    const reading=rLoad();
+    const r=await fetch('https://api.github.com/gists/'+localStorage.getItem(S_GID),{
+      method:'PATCH',
+      headers:{'Authorization':'Bearer '+localStorage.getItem(S_GTOKEN),'Content-Type':'application/json'},
+      body:JSON.stringify({files:{
+        'stars.json':{content:JSON.stringify(stars)},
+        'reading.json':{content:JSON.stringify(reading)}
+      }})
+    });
+    return r.ok;
+  }catch(e){ return false }
+}
+function pushSoon(){clearTimeout(sPushTimer);sPushTimer=setTimeout(sPushAll,2500)}
+
+// 标星/取消：写本地 + 推远端
+function sToggle(id){
+  const raw=(()=>{try{return JSON.parse(localStorage.getItem(sKEY+'_raw')||'[]')}catch(e){return[]}})();
+  let a=raw, i=a.findIndex(x=>String(x.id)===String(id)), now;
+  const tm=Date.now();
+  if(i>=0 && !a[i].del){ a[i]={id:String(id),tm:tm,del:true}; now=false; }   // 取消：留墓碑
+  else if(i>=0){ a[i]={id:String(id),tm:tm}; now=true; }                      // 重新标
+  else { a.push({id:String(id),tm:tm}); now=true; }
+  localStorage.setItem(sKEY+'_raw',JSON.stringify(a));
+  sSave(a.filter(x=>!x.del));
+  pushSoon();
+  return now;
+}
+
+function sPaperId(){const m=location.pathname.match(/\/papers\/(\d+)\.html/);return m?m[1]:''}
+function sInitBtn(){
+  const id=sPaperId(), btn=document.getElementById('starbtn');
+  if(!id||!btn) return;
+  const on=sHas(id)>=0;
+  btn.textContent=on?'★':'☆'; btn.classList.toggle('on',on); btn.style.display='flex';
+  btn.onclick=function(){const now=sToggle(id);btn.textContent=now?'★':'☆';btn.classList.toggle('on',now)};
+}
+
+// 阅读进度：详情页记录滚动比例 + 恢复
+function rInit(){
+  const id=sPaperId();
+  if(!id) return;
+  const data=rLoad(), pos=data[id];
+  // 恢复滚动（渲染后）
+  if(pos && pos.t>0){
+    setTimeout(()=>{
+      const max=document.body.scrollHeight-window.innerHeight;
+      if(max>0) window.scrollTo(0, Math.min(1,pos.t)*max);
+    },600);
+  }
+  // 滚动记录（debounce 400ms，推 2.5s）
+  let timer=null;
+  window.addEventListener('scroll',()=>{
+    if(timer) return;
+    timer=setTimeout(()=>{
+      timer=null;
+      const max=document.body.scrollHeight-window.innerHeight;
+      const t=max>0?Math.min(1,Math.max(0,window.scrollY/max)):0;
+      const d=rLoad();
+      d[id]={t:t,at:Date.now()};
+      rSave(d);
+      pushSoon();
+    },400);
+  });
+}
+
+// 主题页/子主题页：给"已读"(t>=0.95) 文献加 ✓
+function rMarkRead(){
+  const wrap=document.getElementById('tlist')||document.querySelector('.plist');
+  if(!wrap) return;
+  const reading=rLoad();
+  wrap.querySelectorAll('a.pitem, li').forEach(n=>{
+    const m=(n.textContent||'').match(/\[(\d+)\]/); const id=m?m[1]:'';
+    if(!id) return;
+    const pos=reading[id];
+    if(pos && pos.t>=0.95 && !n.querySelector('.readmark')){
+      const s=document.createElement('span');s.className='readmark';s.textContent='✓';
+      n.insertBefore(s,n.firstChild);
+      n.classList.add('read');
+    }
+  });
+}
+
+// 主题页/子主题页：星标置顶
+function sReorder(){
+  const wrap=document.getElementById('tlist')||document.querySelector('.plist');
+  if(!wrap) return;
+  const starred=sLoad(), tmOf={}; starred.forEach(x=>tmOf[String(x.id)]=x.tm||0);
+  const nodes=Array.from(wrap.querySelectorAll('a.pitem, li'));
+  nodes.forEach(n=>{
+    const m=(n.textContent||'').match(/\[(\d+)\]/); const id=m?m[1]:'';
+    if(id&&tmOf[id]){
+      if(!n.querySelector('.star')){const s=document.createElement('span');s.className='star';s.textContent='★';n.insertBefore(s,n.firstChild)}
+      n.classList.add('starred'); n.dataset.stm=tmOf[id];
+    }
+  });
+  const marked=nodes.filter(n=>n.dataset.stm).sort((a,b)=>(+b.dataset.stm)-(+a.dataset.stm));
+  const rest=nodes.filter(n=>!n.dataset.stm);
+  marked.concat(rest).forEach(n=>wrap.appendChild(n));
+}
+function sStatus(){
+  const el=document.getElementById('starst'); if(!el) return;
+  if(sReady()){el.textContent='★✓ 已同步';el.style.display='block'}
+}
+
+// 页面渲染后：先拉远端，再应用
+async function sBoot(){
+  if(sReady()) await sPull();
+  sInitBtn(); sReorder(); rInit(); rMarkRead(); sStatus();
+}
+(function(){
+  // 档案站用 __afterShow，书库站用 afterRender —— 两边都挂，别覆盖原函数
+  const prevA=window.__afterShow;
+  window.__afterShow=function(){ if(typeof prevA==='function')prevA(); sBoot() };
+  const prevR=window.afterRender;
+  window.afterRender=function(){ if(typeof prevR==='function')prevR(); sBoot() };
+  if(document.readyState==='complete') setTimeout(sBoot,100);
+})();
+</script>
+<!-- STAR_SYSTEM_END -->
+
+
+<!-- QUOTE_SYSTEM_START -->
+<style>
+p:target{background:#ffe08a;outline:2px solid #e0a800;border-radius:3px;scroll-margin-top:5em}
+</style>
+<div id="qbtn" title="摘抄" style="position:fixed;right:1.1em;bottom:5.2em;width:3.1em;height:3.1em;border-radius:50%;background:#8a5a2b;color:#fff;border:0;font-size:1.1em;cursor:pointer;z-index:61;display:none;align-items:center;justify-content:center;box-shadow:0 2px 10px rgba(0,0,0,.22)">✎</div>
+<div id="qmodal" style="display:none;position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.4);align-items:center;justify-content:center;padding:1em">
+ <div style="background:#fff;border-radius:10px;max-width:34em;width:100%;max-height:88vh;overflow:auto;padding:1.4em;font:16px/1.7 -apple-system,'PingFang SC',sans-serif;color:#23201c">
+  <h3 style="margin:0 0 .8em;font-size:1.1em">加入摘抄</h3>
+  <div style="font-size:.8em;color:#888;margin-bottom:.3em">原句（可修改；选中文字会自动填入）</div>
+  <textarea id="qtext" style="width:100%;min-height:5em;padding:.6em;border:1px solid #ccc;border-radius:6px;font:inherit;box-sizing:border-box"></textarea>
+  <div style="font-size:.8em;color:#888;margin:.7em 0 .3em">我的评语</div>
+  <textarea id="qnote" placeholder="写点自己的想法…" style="width:100%;min-height:3.5em;padding:.6em;border:1px solid #ccc;border-radius:6px;font:inherit;box-sizing:border-box"></textarea>
+  <div style="font-size:.75em;color:#aaa;margin-top:.5em" id="qsrc"></div>
+  <div style="display:flex;gap:.6em;margin-top:1em;justify-content:flex-end">
+   <button onclick="closeQuote()" style="padding:.55em 1em;border:1px solid #ccc;background:#fff;border-radius:6px;cursor:pointer">取消</button>
+   <button onclick="saveQuote()" style="padding:.55em 1.2em;border:0;background:#8a5a2b;color:#fff;border-radius:6px;cursor:pointer">保存</button>
+  </div>
+ </div>
+</div>
+<script>
+const QKEY='yg_quotes';
+function qLoad(){try{return JSON.parse(localStorage.getItem(QKEY)||'[]')}catch(e){return[]}}
+function qSave(a){localStorage.setItem(QKEY,JSON.stringify(a))}
+function qSource(){
+  const app=document.getElementById('app');
+  const h=app&&app.querySelector('h1');
+  const metaEls=app?app.querySelectorAll('.meta'):[];
+  const meta=app&&app.querySelector('.meta span');
+  const title=h?h.textContent:(document.title||'');
+  const url=location.pathname;
+  // 类型：书库章节 vs 文献档案论文
+  const isBook=/\/library\/books\//.test(url);
+  const isPaper=/\/lit-archive\/papers\//.test(url);
+  let book=(window.__QBOOK__)||meta?.textContent||title||'未知';
+  let topic='';
+  if(isBook){
+    // 书：url 里的 slug 做后备（window.__QBOOK__ 优先，更好看）
+    const m=url.match(/\/books\/([^/]+)\//);
+    if(!window.__QBOOK__ && m) book=m[1];
+  }
+  if(isPaper){
+    // 文献：主题取 .meta 第一行（形如『主题 / 类型 · 年份』）的 '/ ' 前
+    let mtxt='';
+    metaEls.forEach(el=>{ if(!mtxt) mtxt=el.textContent.trim() });
+    if(mtxt){ topic=mtxt.split(/\s*[·|]\s*/)[0].split(/\s*\/\s*/)[0].trim() }
+  }
+  return {book:book, loc:title, url:url, type:isBook?'book':(isPaper?'paper':'other'), topic:topic};
+}
+function openQuote(){
+  const sel=(window.getSelection&&window.getSelection().toString().trim())||'';
+  document.getElementById('qtext').value=sel;
+  document.getElementById('qnote').value='';
+  // 论文页正文为解密后注入，打开弹窗时再抓一次 .meta，避免存下空主题
+  const s=qSource();
+  if(s.type==='paper' && !s.topic){
+    const app=document.getElementById('app');
+    const metas=app?app.querySelectorAll('.meta'):[];
+    for(const el of metas){
+      const txt=(el.textContent||'').trim();
+      if(!txt) continue;
+      s.topic=txt.split(/\s*[·|]\s*/)[0].split(/\s*\/\s*/)[0].trim();
+      if(s.topic) break;
+    }
+  }
+  window.__QNOW__=s;
+  document.getElementById('qsrc').textContent='来源：'+s.book+(s.loc?' · '+s.loc:'');
+  document.getElementById('qmodal').style.display='flex';
+  if(!sel) document.getElementById('qtext').focus();
+}
+function closeQuote(){document.getElementById('qmodal').style.display='none'}
+function saveQuote(){
+  const t=document.getElementById('qtext').value.trim();
+  const n=document.getElementById('qnote').value.trim();
+  if(!t){alert('原句不能为空');return}
+  const s=window.__QNOW__||qSource();
+  const a=qLoad();
+  a.push({t:t,note:n,src:s.book+(s.loc?' · '+s.loc:''),url:s.url,type:s.type,topic:s.topic,book:s.book,tm:Date.now(),id:'q'+Date.now()+Math.floor(Math.random()*1000)});
+  try{qSave(a);closeQuote();if(typeof gPush==='function')gPush();alert('已存入摘抄（可在「我的摘抄」页查看）')}catch(e){alert('保存失败：'+e.message)}
+}
+
+function askQuoteFromBook(text, chapter){
+  document.getElementById('qtext').value = text || '';
+  document.getElementById('qnote').value = '';
+  const app=document.getElementById('app');
+  const h=app&&app.querySelector('h1');
+  const book=(window.__QBOOK__)||(h?h.textContent:(document.title||''));
+  document.getElementById('qsrc').textContent='来源：'+book+(chapter?' · '+chapter:'');
+  document.getElementById('qmodal').style.display='flex';
+}
+
+(function(){
+  const b=document.getElementById('qbtn');
+  if(b){b.style.display='flex';b.onclick=openQuote}
+})();
+</script>
+
+<script>
+/* 摘抄同步（读书页用）：保存后推送到 Gist */
+const G_TOKEN='yg_ghtoken', G_GID='yg_gistid';
+function gReady(){ return !!(localStorage.getItem(G_TOKEN) && localStorage.getItem(G_GID)) }
+async function gPush(){
+  if(!gReady()) return false;
+  try{
+    const content=JSON.stringify(qLoad());
+    const r=await fetch('https://api.github.com/gists/'+localStorage.getItem(G_GID),{
+      method:'PATCH',
+      headers:{'Authorization':'Bearer '+localStorage.getItem(G_TOKEN),'Content-Type':'application/json'},
+      body:JSON.stringify({files:{'quotes.json':{content:content}}})
+    });
+    return r.ok;
+  }catch(e){ return false }
+}
+</script>
+
+<script>
+/* 本书内检索（真实 script，不被 innerHTML 干扰） */
+let __BS=null, __btimer=null;
+async function loadBookSents(){
+  if(__BS) return __BS;
+  try{ __BS = await (await fetch("_sents.json")).json(); }catch(e){ __BS=[] }
+  return __BS;
+}
+function bEsc(s){return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function bHi(t,q){const i=t.toLowerCase().indexOf(q.toLowerCase());
+ if(i<0)return bEsc(t);
+ return bEsc(t.slice(0,i))+'<mark>'+bEsc(t.slice(i,i+q.length))+'</mark>'+bEsc(t.slice(i+q.length))}
+function __initBookSearch(){
+  const inp=document.getElementById('bs');
+  if(!inp||inp.__bound) return;
+  inp.__bound=true;
+  inp.addEventListener('input',function(e){
+    clearTimeout(__btimer);
+    const q=e.target.value.trim();
+    __btimer=setTimeout(async function(){
+      const n=document.getElementById('bn'), o=document.getElementById('bo');
+      if(!n||!o) return;
+      if(!q){n.textContent='';o.innerHTML='';return}
+      const arr=await loadBookSents();
+      const hits=[];
+      for(let i=0;i<arr.length;i++){if(arr[i].t.toLowerCase().indexOf(q.toLowerCase())>=0)hits.push(i)}
+      n.textContent='命中 '+hits.length+' 句'+(hits.length>40?'（显示前 40 句）':'');
+      o.innerHTML=hits.slice(0,40).map(function(i){
+        const r=arr[i];
+        return '<div style="border-bottom:1px solid #e6e0d6;padding:.8em 0">'
+          +'<div style="font-size:.75em;color:#999">第 '+r.c+' 章 · '+bEsc(r.ct||'')+'</div>'
+          +'<div style="margin:.3em 0;font-size:.95em;line-height:1.65">'+bHi(r.t,q)+'</div>'
+          +'<div style="display:flex;gap:.5em;align-items:center">'
+          +'<button data-t="'+encodeURIComponent(r.t)+'" data-c="'+encodeURIComponent(r.ct||'')+'" '
+          +'onclick="askQuoteFromBook(decodeURIComponent(this.dataset.t),decodeURIComponent(this.dataset.c))" '
+          +'style="border:0;background:#8a5a2b;color:#fff;border-radius:6px;padding:.3em .8em;font-size:.8em;cursor:pointer">摘抄整句</button>'
+          +'<a href="ch'+String(r.c).padStart(2,'0')+'.html'+(r.p?('#p'+r.p+'~'):'#~')+encodeURIComponent(q)+'" style="font-size:.8em;color:#8a5a2b">打开原文</a>'
+          +'</div></div>';
+      }).join('');
+    },200);
+  });
+}
+</script>
+
+<!-- QUOTE_SYSTEM_END -->
+<script>
+const P = JSON.parse(document.getElementById('payload').textContent);
+const SALT = Uint8Array.from(atob(P.salt), c=>c.charCodeAt(0));
+const BOOK = P.book || null, CH = P.ch || null;
+const LS_PW = 'lib:key', LS_POS = 'lib:pos';
+
+function b64(s){return Uint8Array.from(atob(s), c=>c.charCodeAt(0));}
+
+async function derive(pw){
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw),
+    'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    {name:'PBKDF2', salt:SALT, iterations:P.iter, hash:'SHA-256'},
+    base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+}
+
+async function tryDecrypt(pw){
+  const key = await derive(pw);
+  const plain = await crypto.subtle.decrypt(
+    {name:'AES-GCM', iv:b64(P.iv)}, key, b64(P.data));
+  return new TextDecoder().decode(plain);
+}
+
+function show(htmlText, pw){
+  const app = document.getElementById('app');
+  app.innerHTML = htmlText;
+  app.style.display = 'block';
+  document.getElementById('lock').style.display = 'none';
+  const boot = document.getElementById('boot'); if (boot) boot.style.display = 'none';
+  // 标题也从解密内容取（页面 <title> 保持中性，避免泄漏）
+  const h1 = app.querySelector('h1');
+  const who = app.querySelector('.meta span');
+  document.title = h1 ? (h1.textContent + (who ? ' · ' + who.textContent : '')) : '私人图书馆';
+  const fab = document.getElementById('findfab');
+  if (fab) fab.style.display = 'flex';
+  if (pw) localStorage.setItem(LS_PW, pw);
+  afterRender();
+  // 从检索结果跳来：解密渲染后定位
+  //   #p{N}~{词} → 段落内标词并滚到词
+  //   #~{词}     → 整章里找第一个该词并滚到词（书库索引没有段号，用这个）
+  if (location.hash) {
+    try {
+      let raw = location.hash.slice(1), kw = '';
+      const tilde = raw.lastIndexOf('~');
+      if (tilde >= 0) { kw = decodeURIComponent(raw.slice(tilde + 1)); raw = raw.slice(0, tilde); }
+      let anchor = null, focusEl = null;
+      if (raw) {
+        anchor = document.getElementById(decodeURIComponent(raw));
+        if (anchor) {
+          if (kw) markKw(anchor, kw);
+          focusEl = anchor.querySelector('mark.kw') || anchor;
+        }
+      } else if (kw) {
+        const m = markFirstKw(app, kw);
+        if (m) { focusEl = m; anchor = m.closest('p') || null; }
+      }
+      if (anchor) anchor.classList.add('hit-flash');
+      if (focusEl) setTimeout(() => scrollToFocus(focusEl), 150);
+      if (anchor) setTimeout(() => anchor.classList.remove('hit-flash'), 6000);
+      if (kw && !focusEl) console.warn('[anchor] 未在正文中找到关键词:', kw);
+    } catch (e) {
+      console.warn('[anchor] 定位失败（不影响阅读）:', e);
+    }
+  }
+}
+// 把目标滚到「视觉正中心」：先平滑滚一次，再两次硬校正（字体/布局变化会让首滚偏位）
+function scrollToFocus(el){
+  function center(){
+    const b = el.getBoundingClientRect();
+    const y = Math.max(0, window.scrollY + b.top - (window.innerHeight - b.height) / 2);
+    window.scrollTo(0, y);
+  }
+  const b = el.getBoundingClientRect();
+  const y0 = Math.max(0, window.scrollY + b.top - (window.innerHeight - b.height) / 2);
+  try { window.scrollTo({top: y0, behavior: 'smooth'}); } catch(e) { window.scrollTo(0, y0); }
+  setTimeout(center, 700);
+  setTimeout(center, 1500);
+}
+// 在段落内把关键词包成 <mark class="kw">（段落内是纯文本，重建安全）
+function markKw(el, kw){
+  const txt = el.textContent || '';
+  if (!kw || !txt) return;
+  const i = txt.toLowerCase().indexOf(kw.toLowerCase());
+  if (i < 0) return;
+  el.textContent = '';
+  el.appendChild(document.createTextNode(txt.slice(0, i)));
+  const m = document.createElement('mark');
+  m.className = 'kw';
+  m.textContent = txt.slice(i, i + kw.length);
+  el.appendChild(m);
+  el.appendChild(document.createTextNode(txt.slice(i + kw.length)));
+}
+// 在正文段落里找第一个关键词（用 splitText，只切文本节点，不破坏元素结构）
+// 只在 <p> 内找：跳过 h1 章节标题、导航、书籍信息，否则会标到标题上
+function markFirstKw(root, kw){
+  const low = kw.toLowerCase();
+  const paras = root.querySelectorAll('p');
+  for (const p of paras) {
+    if (p.closest('header,nav,.meta,.top')) continue;
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT, null);
+    let n;
+    while ((n = walker.nextNode())) {
+      const v = n.nodeValue || '';
+      if (!v) continue;
+      const i = v.toLowerCase().indexOf(low);
+      if (i < 0) continue;
+      const after = n.splitText(i);
+      after.splitText(kw.length);
+      const m = document.createElement('mark');
+      m.className = 'kw';
+      m.textContent = after.nodeValue;
+      after.parentNode.replaceChild(m, after);
+      return m;
+    }
+  }
+  return null;
+}
+
+function afterRender(){
+  // 阅读进度：章节页记录
+  if (BOOK && CH) {
+    const pos = JSON.parse(localStorage.getItem(LS_POS) || '{}');
+    const prev = pos[BOOK];
+    pos[BOOK] = {ch: +CH, t: 0, at: Date.now()};
+    localStorage.setItem(LS_POS, JSON.stringify(pos));
+    syncPushSoon();
+    // 恢复滚动
+    if (prev && prev.ch === +CH && prev.t > 0) {
+      window.scrollTo(0, document.body.scrollHeight * prev.t);
+    }
+    // 记录滚动
+    let timer = null;
+    window.addEventListener('scroll', () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        const p = JSON.parse(localStorage.getItem(LS_POS) || '{}');
+        const max = document.body.scrollHeight - window.innerHeight;
+        p[BOOK] = {ch: +CH, t: max > 0 ? window.scrollY / max : 0, at: Date.now()};
+        localStorage.setItem(LS_POS, JSON.stringify(p));
+        syncPushSoon();
+      }, 400);
+    });
+  }
+  // 目录页：标记已读/在读
+  if (BOOK && !CH) {
+    const pos = JSON.parse(localStorage.getItem(LS_POS) || '{}')[BOOK];
+    if (pos) {
+      document.querySelectorAll('.toc li').forEach(li => {
+        const n = +li.dataset.n;
+        if (n < pos.ch) li.classList.add('done-li'), li.querySelector('a').insertAdjacentHTML('beforeend','<span class="done">✓</span>');
+        else if (n === pos.ch) { li.classList.add('cur'); li.querySelector('a').insertAdjacentHTML('beforeend','<span class="done">在读</span>'); }
+      });
+    }
+  }
+  // 章节页：显示"上次读到这里"提示
+  window.__track = true;
+  syncBadge();
+  if (typeof __initBookSearch === 'function') __initBookSearch();
+}
+
+async function unlock(){
+  const pw = document.getElementById('pw').value;
+  const err = document.getElementById('err');
+  err.textContent = '';
+  try { show(await tryDecrypt(pw), pw); }
+  catch(e) { err.textContent = '密码不对，再试一次'; }
+}
+
+(async function(){
+  const saved = localStorage.getItem(LS_PW);
+  // 加载慢时给反馈，避免用户以为卡死（大章节 400KB+，国内网络可能要十几秒）
+  const _bt = setTimeout(function(){
+    const tip = document.getElementById('boottip');
+    const boot = document.getElementById('boot');
+    if (tip && boot && boot.style.display !== 'none') {
+      tip.textContent = '仍在加载…网络慢时可稍候，或刷新重试';
+    }
+  }, 5000);
+  if (saved) {
+    let txt = null;
+    try { txt = await tryDecrypt(saved); }
+    catch(e) {
+      // 只有确实解不开（密码错/内容已换）才清除；网络等其他错误不牵连
+      localStorage.removeItem(LS_PW);
+    }
+    if (txt !== null) {
+      clearTimeout(_bt);
+      try { await syncPull(); } catch(e) {}   // 同步失败不影响阅读
+      show(txt, null);
+      return;
+    }
+  }
+  document.getElementById('lock').style.display = 'block';
+  clearTimeout(_bt);
+  const boot = document.getElementById('boot'); if (boot) boot.style.display = 'none';
+  const inp = document.getElementById('pw');
+  inp.focus();
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') unlock(); });
+})();
+
+function lockAgain(){ localStorage.removeItem(LS_PW); location.href = '../../index.html'; }
+
+/* ---------- 页内查找（手机友好） ---------- */
+let findHits = [], findIdx = -1;
+function toggleFind(){
+  const bar = document.getElementById('findbar');
+  if (!bar) return;
+  const on = getComputedStyle(bar).display === 'none';
+  bar.style.display = on ? 'flex' : 'none';
+  if (on) { const q = document.getElementById('findq'); q.focus(); }
+  else { clearFind(); }
+}
+function clearFind(){
+  const app = document.getElementById('app');
+  if (!app) return;
+  app.querySelectorAll('mark.fx').forEach(m => {
+    const t = document.createTextNode(m.textContent);
+    m.parentNode.replaceChild(t, m);
+  });
+  app.normalize();
+  findHits = []; findIdx = -1;
+  const c = document.getElementById('findcount'); if (c) c.textContent = '';
+}
+function doFind(q){
+  clearFind();
+  if (!q) return;
+  const app = document.getElementById('app');
+  const walker = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) {
+    const n = walker.currentNode;
+    if (n.nodeValue && n.nodeValue.trim() && !n.parentNode.closest('#findbar')) nodes.push(n);
+  }
+  const lower = q.toLowerCase();
+  for (const node of nodes) {
+    const text = node.nodeValue, tl = text.toLowerCase();
+    let idx = 0; const local = [];
+    while ((idx = tl.indexOf(lower, idx)) !== -1) { local.push(idx); idx += lower.length; }
+    if (!local.length) continue;
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    for (const i of local) {
+      if (i > last) frag.appendChild(document.createTextNode(text.slice(last, i)));
+      const m = document.createElement('mark');
+      m.className = 'fx';
+      m.textContent = text.slice(i, i + q.length);
+      frag.appendChild(m);
+      last = i + q.length;
+    }
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    node.parentNode.replaceChild(frag, node);
+  }
+  findHits = Array.from(app.querySelectorAll('mark.fx'));
+  const c = document.getElementById('findcount');
+  if (c) c.textContent = findHits.length ? `1/${findHits.length}` : '无匹配';
+  if (findHits.length) { findIdx = 0; jumpFind(0); }
+}
+function jumpFind(d){
+  if (!findHits.length) return;
+  if (d !== 0) findIdx = (findIdx + d + findHits.length) % findHits.length;
+  const el = findHits[findIdx];
+  findHits.forEach(h => h.style.background = '');
+  el.style.background = '#ffd166';
+  el.scrollIntoView({block:'center', behavior:'smooth'});
+  const c = document.getElementById('findcount');
+  if (c) c.textContent = `${findIdx+1}/${findHits.length}`;
+}
+
+/* ---------- Gist 同步（章级进度，纯 GitHub，无服务器） ---------- */
+const LS_TOKEN='lib:token', LS_GIST='lib:gist';
+function gistReady(){ return !!(localStorage.getItem(LS_TOKEN) && localStorage.getItem(LS_GIST)); }
+
+async function syncPull(){
+  const tk=localStorage.getItem(LS_TOKEN), gid=localStorage.getItem(LS_GIST);
+  if(!tk||!gid) return;
+  try{
+    const r=await fetch('https://api.github.com/gists/'+gid,{headers:{Authorization:'Bearer '+tk}});
+    if(!r.ok) return;
+    const d=await r.json();
+    const f=d.files && d.files['progress.json'];
+    if(!f) return;
+    const remote=JSON.parse(f.content||'{}');
+    const local=JSON.parse(localStorage.getItem(LS_POS)||'{}');
+    for(const k in remote){
+      if(!local[k] || (remote[k].at||0) > (local[k].at||0)) local[k]=remote[k];
+    }
+    localStorage.setItem(LS_POS, JSON.stringify(local));
+  }catch(e){}
+}
+
+let pushTimer=null;
+function syncPushSoon(){
+  if(!gistReady()) return;
+  clearTimeout(pushTimer);
+  pushTimer=setTimeout(syncPush, 2500);
+}
+
+async function syncPush(){
+  const tk=localStorage.getItem(LS_TOKEN);
+  let gid=localStorage.getItem(LS_GIST);
+  if(!tk||!gid) return;
+  const content=localStorage.getItem(LS_POS)||'{}';
+  try{
+    await fetch('https://api.github.com/gists/'+gid,{
+      method:'PATCH',
+      headers:{Authorization:'Bearer '+tk,'Content-Type':'application/json'},
+      body:JSON.stringify({files:{'progress.json':{content}}})
+    });
+  }catch(e){}
+}
+
+async function linkGist(){
+  const tk=prompt('粘贴 GitHub Token（只需 gist 权限，用于同步阅读进度）：');
+  if(!tk) return;
+  const exist=prompt('如果其他设备已经建过“进度 Gist”，粘贴它的 ID（可留空 = 新建一个）\n\nGist ID 在 Gist 页面网址末尾，例如 gist.github.com/你/【abc123...】');
+  try{
+    if(exist && exist.trim()){
+      const gid=exist.trim();
+      const r=await fetch('https://api.github.com/gists/'+gid,{headers:{Authorization:'Bearer '+tk}});
+      if(!r.ok){ alert('连不上该 Gist，请检查 ID 与 token 的 gist 权限'); return; }
+      const d=await r.json();
+      const f=d.files && d.files['progress.json'];
+      if(f){
+        const remote=JSON.parse(f.content||'{}');
+        const local=JSON.parse(localStorage.getItem(LS_POS)||'{}');
+        for(const k in remote){
+          if(!local[k] || (remote[k].at||0) > (local[k].at||0)) local[k]=remote[k];
+        }
+        localStorage.setItem(LS_POS, JSON.stringify(local));
+      }
+      localStorage.setItem(LS_TOKEN,tk);
+      localStorage.setItem(LS_GIST,gid);
+      alert('已连接已有进度 Gist，已合并其他设备的进度。');
+      location.reload();
+      return;
+    }
+    const content=localStorage.getItem(LS_POS)||'{}';
+    const r=await fetch('https://api.github.com/gists',{
+      method:'POST',
+      headers:{Authorization:'Bearer '+tk,'Content-Type':'application/json'},
+      body:JSON.stringify({description:'私人图书馆阅读进度',public:false,
+        files:{'progress.json':{content}}})
+    });
+    if(!r.ok){ alert('token 无效或权限不足（需 gist 权限）'); return; }
+    const d=await r.json();
+    localStorage.setItem(LS_TOKEN,tk);
+    localStorage.setItem(LS_GIST,d.id);
+    alert('同步已开启。\n\n其他设备同步请粘贴这个 Gist ID：\n'+d.id);
+    location.reload();
+  }catch(e){ alert('网络错误：'+e.message); }
+}
+
+function syncBadge(){
+  const el=document.getElementById('syncb');
+  if(!el) return;
+  el.textContent = gistReady() ? '☁ 已同步' : '☁ 开启同步';
+  el.title = gistReady() ? '阅读进度已同步到你的 GitHub Gist' : '点击设置跨设备同步';
+}
+</script>
+</body></html>
