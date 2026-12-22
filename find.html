@@ -1,6 +1,9 @@
 <!DOCTYPE html><html lang="zh"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>全库检索</title>
 <style>
 *{box-sizing:border-box}
@@ -110,7 +113,7 @@ if (SCOPE) {
 }
 const QKEY='yg_quotes';
 // ===== 本地缓存（IndexedDB）：数据按内容 hash 存本机，下次打开秒开 =====
-const CACHE_VER={"_main.json":"4ec5e435d44a","_books.json":"083ba9f8eb34","_books_en.json":"c27023f4cf98"};
+const CACHE_VER={"_main.json":"1e287f8cc981","_books.json":"083ba9f8eb34","_books_en.json":"c27023f4cf98"};
 const DB_NAME='libraryFind', STORE='json';
 let _db=null;
 function openDB(){
@@ -140,23 +143,23 @@ async function cacheSet(k,v){
     });
   }catch(e){ return false }
 }
-// 先查本机缓存 → 没有再联网（按内容 hash 作 key，数据不变就一直命中）
+// 联网优先：每次打开都先取线上数据（no-store 绕开 HTTP 缓存），成功即更新本机缓存；
+// 断网或取数失败才回退 IndexedDB。页面本身被浏览器缓存也不影响数据新鲜度。
 async function loadJSON(name){
   const ver=CACHE_VER[name]||'0';
-  const key=name+'@'+ver;
-  const hit=await cacheGet(key);
-  if(hit){ return {data:hit, fromCache:true} }
-  const j=await (await fetch(name+'?v='+ver)).json();
-  await cacheSet(key,j);
-  // 顺手清掉旧版本的同名缓存，避免越堆越大
   try{
-    const db=await openDB();
-    const ks=await new Promise(r=>{const q=db.transaction(STORE,'readonly').objectStore(STORE).getAllKeys();q.onsuccess=()=>r(q.result||[])});
-    for(const k of ks){ if(k.startsWith(name+'@') && k!==key){
-      db.transaction(STORE,'readwrite').objectStore(STORE).delete(k);
-    } }
-  }catch(e){}
-  return {data:j, fromCache:false};
+    const r=await fetch(name+'?v='+ver+'&_t='+Date.now(), {cache:'no-store'});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const j=await r.json();
+    if(!j) throw new Error('empty data');
+    // 固定 key 覆盖为最新，不再按 hash 分版本——避免旧页面里的旧 CACHE_VER 读到陈旧 key
+    await cacheSet(name, j);
+    return {data:j, fromCache:false};
+  }catch(e){
+    const hit=await cacheGet(name);
+    if(hit) return {data:hit, fromCache:true, stale:true};
+    throw e;
+  }
 }
 // 把书库分片并入 D
 function mergeBooks(j){
