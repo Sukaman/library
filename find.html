@@ -145,8 +145,14 @@ async function cacheSet(k,v){
 }
 // 联网优先：每次打开都先取线上数据（no-store 绕开 HTTP 缓存），成功即更新本机缓存；
 // 断网或取数失败才回退 IndexedDB。页面本身被浏览器缓存也不影响数据新鲜度。
+function dataCount(j){
+  if(Array.isArray(j)) return j.length;
+  if(j && Array.isArray(j.s)) return j.s.length;
+  return 0;
+}
 async function loadJSON(name){
   const ver=CACHE_VER[name]||'0';
+  const before=await cacheGet(name);
   try{
     const r=await fetch(name+'?v='+ver+'&_t='+Date.now(), {cache:'no-store'});
     if(!r.ok) throw new Error('HTTP '+r.status);
@@ -154,10 +160,12 @@ async function loadJSON(name){
     if(!j) throw new Error('empty data');
     // 固定 key 覆盖为最新，不再按 hash 分版本——避免旧页面里的旧 CACHE_VER 读到陈旧 key
     await cacheSet(name, j);
-    return {data:j, fromCache:false};
+    // 仅当本机已有缓存且句数变化时上报（首次下载不算"更新"）
+    const delta = before ? dataCount(j) - dataCount(before) : 0;
+    return {data:j, fromCache:false, changed:!!(before && delta!==0), delta:delta};
   }catch(e){
     const hit=await cacheGet(name);
-    if(hit) return {data:hit, fromCache:true, stale:true};
+    if(hit) return {data:hit, fromCache:true, stale:true, changed:false, delta:0};
     throw e;
   }
 }
@@ -183,26 +191,31 @@ function refreshSearch(){
 // 中文书库：自动加载（约 1.1MB）
 (async function(){
   const st=document.getElementById('bstat');
-  const tips=[];
+  const tips=[], changes=[];
   try{
     // 1) 主库（教材+档案）
-    if(st) st.textContent='载入教材与文献档案…';
+    if(st) st.textContent='正在更新检索数据（主库…）';
     const rm=await loadJSON('_main.json');
     for(const x of rm.data) D.push(x);
     MAIN_N=D.length;
-    if(rm.fromCache) tips.push('主库缓存');
+    if(rm.stale) tips.push('离线，使用缓存');
+    else if(rm.changed) changes.push(`主库 ${rm.delta>0?'+':''}${rm.delta} 句`);
     if(SCOPE){   // 主题内检索：书库与本主题无关，不加载（省 9MB）
-      if(st) st.textContent=`已就绪：主库 ${MAIN_N} 句（主题内检索，不加载书库）`;
+      if(st) st.textContent=`已就绪：主库 ${MAIN_N} 句（主题内检索，不加载书库）`
+        + (changes.length?' · 已更新 '+changes.join('、'):'')
+        + (tips.length?'（'+tips.join('，')+'）':'');
       const eb=document.getElementById('enbtn'); if(eb) eb.style.display='none';
       refreshSearch();
       return;
     }
     // 2) 中文书库
-    if(st) st.textContent=`主库 ${MAIN_N} 句，载入中文书库…`;
+    if(st) st.textContent=`主库 ${MAIN_N} 句，正在更新中文书库…`;
     const r=await loadJSON('_books.json');
     const n=mergeBooks(r.data);
-    if(r.fromCache) tips.push('中文书库缓存');
+    if(r.stale && !tips.length) tips.push('离线，使用缓存');
+    else if(r.changed) changes.push(`中文书 ${r.delta>0?'+':''}${r.delta} 句`);
     if(st) st.textContent=`已就绪：主库 ${MAIN_N} + 中文书 ${n} 句`
+      + (changes.length?' · 已更新 '+changes.join('、'):'')
       + (tips.length?'（'+tips.join('，')+'）':'');
     refreshSearch();
     // 英文书库自动后台加载（2026-12-04）：原来只有「点按钮才加载」，
@@ -227,7 +240,7 @@ async function loadEnBooks(){
     _enLoaded=true;
     if(btn) btn.style.display='none';
     if(st) st.textContent=`已就绪：主库 ${MAIN_N} + 中文书 ${D.length-n} + 英文书 ${n} 句`
-      + (r.fromCache?'（本地缓存）':'');
+      + (r.stale?'（离线，使用缓存）':(r.changed?` · 已更新 英文书 ${r.delta>0?'+':''}${r.delta} 句`:''));
     refreshSearch();
   }catch(e){
     if(btn) btn.textContent='英文书库加载失败，点击重试';
