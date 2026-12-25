@@ -42,8 +42,8 @@ mark{background:#ffe08a;padding:0}
   navigator.serviceWorker.register('/library/sw.js', {scope: '/library/'}).then(reg => {
     // 全库缓存由前台分批慢补：页面有完整网络栈，不受 SW install 超时限制。
     // 读 sw-manifest 拿清单，逐批 fetch + caches.put，已缓存的跳过。
-    const ensureAll = async () => {
-      if (!navigator.onLine || !self.caches) return;
+    const ensureAll = async (onProgress) => {
+      if (!navigator.onLine || !self.caches) return {offline:true, ok:0, total:0, fetched:0, missing:0};
       try {
         const m = await (await fetch('/library/sw-manifest.json?t=' + Date.now(), {cache:'no-store'})).json();
         // 缓存名跟随当前清单版本，避免 SW 更新后前台还往旧缓存写
@@ -51,17 +51,32 @@ mark{background:#ffe08a;padding:0}
         const have = new Set((await c.keys()).map(r => { const u=new URL(r.url);u.search='';u.hash='';return u.href; }));
         const base = new URL('/library/', location.href).href;
         const miss = m.pages.filter(p => !have.has(new URL(p, base).href));
+        let ok = m.pages.length - miss.length;
+        let fetched = 0;
+        if (onProgress) onProgress(ok, m.pages.length);
         for (let i=0; i<miss.length; i+=4) {
           const batch = miss.slice(i, i+4);
           await Promise.all(batch.map(async p => {
             const key = new URL(p, base).href;
-            try { const r = await fetch(key, {cache:'no-store'}); if (r.ok) await c.put(key, r.clone()); } catch(e) {}
+            try { const r = await fetch(key, {cache:'no-store'}); if (r.ok) { await c.put(key, r.clone()); fetched++; ok++; } } catch(e) {}
           }));
+          if (onProgress) onProgress(ok, m.pages.length);
         }
-      } catch(e) {}
+        return {offline:false, ok:ok, total:m.pages.length, fetched:fetched, missing:miss.length};
+      } catch(e) { return {offline:false, error:String(e), ok:0, total:0, fetched:0, missing:0}; }
     };
+    window.pwaEnsureAll = ensureAll;
+    const refreshSite = function(){
+      if (!navigator.onLine) return;
+      try { if (reg && typeof reg.update === 'function') { var u = reg.update(); if (u && u.catch) u.catch(function(){}); } } catch(e) {}
+      ensureAll();
+    };
+    window.pwaRefresh = refreshSite;
     if (navigator.onLine) ensureAll();
-    window.addEventListener('online', ensureAll);
+    window.addEventListener('online', refreshSite);
+    window.addEventListener('focus', refreshSite);
+    document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') refreshSite(); });
+    setInterval(function(){ if (document.visibilityState === 'visible' && navigator.onLine) ensureAll(); }, 1800000);
     if (reg.active) reg.active.postMessage('CHECK_UPDATE');
   }).catch(() => {});
 }</script>
@@ -99,7 +114,7 @@ const D=[];                     // 全部记录（主库 + 书库，运行时填
 let MAIN_N=0;                   // 主库句数（教材+档案）
 // ===== 主题限定：find.html?theme=N 只检索该大主题下的文献正文 =====
 const THEMES = {"1":{"name":"特长教育","ids":["1","2","3","20","4","6","5","7","8","21","22","23","24","25","26","27","28","29","30","31","55","56","57","58","59","60","61","62","63","64","65","71","72","66"]},"2":{"name":"国际教育","ids":["9","12","15","16","32","53","10","11","19","33","34","36","17","18"]},"3":{"name":"身体哲学","ids":["13","14"]},"4":{"name":"政治哲学","ids":["37"]},"5":{"name":"教育伦理学","ids":["38"]},"6":{"name":"语文","ids":["40","41","42","43","44","39"]},"7":{"name":"Goldman 可靠性主义与社会认识论","ids":["45","46","47","48"]},"8":{"name":"杜威教育哲学","ids":["52","51","49","50"]},"9":{"name":"教育心理学","ids":["54"]},"10":{"name":"教育评价话语","ids":["67","68","69","70","73","74","75","76","77","78","79","80","81"]}};
-const BOOKVER = {"dewey":"1798075268","arendt":"1798075268","green":"1798075268","edpsych":"1798075268","epistemology":"1798075268","book":"1798075269","book2":"1798075269","knowledgeina":"1798075269","book3":"1798075269"};   // 各书构建版本，拼进书页链接 ?v= 绕开旧缓存
+const BOOKVER = {"dewey":"1798075268","arendt":"1798075268","green":"1798075268","edpsych":"1798075268","epistemology":"1798075268","book":"1798075269","book2":"1798075269","knowledgeina":"1798075269","book3":"1798075269","book4":"1798217360"};   // 各书构建版本，拼进书页链接 ?v= 绕开旧缓存
 const _thArg = new URLSearchParams(location.search).get('theme');
 const SCOPE = (_thArg && THEMES[_thArg]) ? new Set(THEMES[_thArg].ids.map(String)) : null;
 const SCOPE_NAME = (_thArg && THEMES[_thArg]) ? THEMES[_thArg].name : '';
@@ -114,7 +129,7 @@ if (SCOPE) {
 }
 const QKEY='yg_quotes';
 // ===== 本地缓存（IndexedDB）：数据按内容 hash 存本机，下次打开秒开 =====
-const CACHE_VER={"_main.json":"3033f66c4fb5","_books.json":"083ba9f8eb34","_books_en.json":"c27023f4cf98"};
+const CACHE_VER={"_main.json":"aa5d2b1faf08","_books.json":"52d51a905f6b","_books_en.json":"c27023f4cf98"};
 const DB_NAME='libraryFind', STORE='json';
 let _db=null;
 function openDB(){
