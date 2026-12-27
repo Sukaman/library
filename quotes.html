@@ -29,8 +29,10 @@ button{padding:.55em .9em;border:1px solid #ccc;background:#fff;border-radius:6p
 .hl{background:#ffe08a}
 .note{color:#555;font-size:.92em;margin-top:.6em;padding-top:.6em;border-top:1px dashed #e6e0d6;white-space:pre-wrap}
 .src{color:#999;font-size:.75em;margin-top:.5em}
-.act{display:flex;gap:.4em;margin-top:.6em}
+.act{display:flex;gap:.4em;margin-top:.6em;align-items:center;flex-wrap:wrap}
 .act button{padding:.3em .7em;font-size:.8em}
+.act a.jump{display:inline-block;padding:.3em .7em;font-size:.8em;border:1px solid #d8c7a8;border-radius:6px;color:#8a5a2b;text-decoration:none;background:#fff}
+.act a.jump:hover{background:#faf3e6}
 </style>  <script data-sw-register>if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/library/sw.js', {scope: '/library/'}).then(reg => {
     // 全库缓存由前台分批慢补：页面有完整网络栈，不受 SW install 超时限制。
@@ -222,13 +224,36 @@ function srcOf(x){
 function isStarred(id){
   try{return (JSON.parse(localStorage.getItem('yg_starred')||'[]')).some(s=>String(s.id)===String(id))}catch(e){return false}
 }
+function escA(s){return esc(s).replace(/"/g,'&quot;')}
+/* 跳回原文：复用检索结果的 hash 定位协议
+   新记录带 anchor → url#anchor~前段词（书库 pN / 文献 s-{id}-Sx，解密渲染后滚动+标词）
+   旧记录无 anchor → url#~前段词（书库整章找词；文献页整页正文回退）
+   旧记录连正文 url 都没有（find.html/local/书首页）→ 去全库检索 ?q= 找原文 */
+function jumpTarget(x){
+  const t=String(x.t||'').trim();
+  if(!t) return null;
+  const firstLine=(t.split(/\n/)[0]||'').trim()||t;
+  const kw=firstLine.slice(0,40).trim();
+  if(!kw) return null;
+  const rawU=String(x.url||'').split('#')[0];
+  const isBookCh=/\/library\/books\/[^/]+\/ch\d+\.html/.test(rawU);
+  const isPaper=/\/lit-archive\/papers\/\d+\.html/.test(rawU);
+  if(isBookCh||isPaper){
+    const anchor=String(x.anchor||'').trim();
+    const h=anchor?('#'+encodeURIComponent(anchor)+'~'+encodeURIComponent(kw)):('#~'+encodeURIComponent(kw));
+    return {href:rawU+h, direct:true};
+  }
+  return {href:'/library/find.html?q='+encodeURIComponent(kw), direct:false};
+}
 function itemHTML(x,q){
   const star=isStarred(x.id)?'<span class="qstar" title="已标星">★</span>':'';
   const quote=x.t?`<div class="q">${star}${hi(x.t,q)}</div>`:`<div class="q" style="color:#999">${star}（无原文摘录）</div>`;
+  const jt=jumpTarget(x);
+  const jump=jt?`<a class="jump" href="${escA(jt.href)}" title="${jt.direct?'跳到原文并定位到摘抄处':'旧摘抄无定位信息：去全库检索找原文'}">${jt.direct?'跳回原文':'检索原文'}</a>`:'';
   return `<div class="item" data-sid="${esc(x.id)}">${quote}
    ${x.note?`<div class="note">💭 评语：${esc(x.note)}</div>`:''}
    <div class="src">${esc(srcOf(x)||'')} · ${new Date(x.tm).toLocaleDateString()}</div>
-   <div class="act"><button onclick="editNote('${x.id}')">改评语</button>
+   <div class="act">${jump}<button onclick="editNote('${x.id}')">改评语</button>
     <button class="danger" onclick="delQ('${x.id}')">删除</button></div></div>`;
 }
 function render(q){

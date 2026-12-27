@@ -38,6 +38,8 @@ mark{background:#ffe08a;padding:0}
 #qbox .btns{display:flex;gap:.6em;justify-content:flex-end;margin-top:1em}
 #qbox .btns button{padding:.55em 1em;border:1px solid #ccc;background:#fff;border-radius:6px;cursor:pointer}
 #qbox .btns .ok{background:#8a5a2b;color:#fff;border:0}
+#qbox #qt{white-space:pre-wrap;word-break:break-word;min-height:4em;max-height:12em;overflow:auto;padding:.6em;border:1px solid #ddd;border-radius:6px;background:#faf7f1;font:inherit;box-sizing:border-box;user-select:text}
+#qbox .qro-hint{font-size:.85em;color:#b23b3b;margin-top:.4em}
 </style>  <script data-sw-register>if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/library/sw.js', {scope: '/library/'}).then(reg => {
     // 全库缓存由前台分批慢补：页面有完整网络栈，不受 SW install 超时限制。
@@ -101,12 +103,13 @@ mark{background:#ffe08a;padding:0}
 </div>
 <div id="qmodal"><div id="qbox">
  <h3>加入摘抄</h3>
- <div class="lb">原句（可编辑，默认整句）</div>
- <textarea id="qt" style="min-height:5em"></textarea>
- <div class="lb">我的评语</div>
+ <div class="lb">原文（来自检索结果原句，只读，不能手动输入或修改）</div>
+ <div id="qt" aria-readonly="true"></div>
+ <div id="qempty" class="qro-hint" style="display:none">请从检索结果点「摘抄整句」；自己的想法写进评语。</div>
+ <div class="lb">我的评语（自己的想法、转述等非原文内容写这里）</div>
  <textarea id="qn" placeholder="写点自己的想法…" style="min-height:3.5em"></textarea>
  <div class="lb" id="qsrc"></div>
- <div class="btns"><button onclick="closeQ()">取消</button><button class="ok" onclick="saveQ()">保存</button></div>
+ <div class="btns"><button onclick="closeQ()">取消</button><button id="qsave" class="ok" onclick="saveQ()" disabled style="opacity:.45;cursor:not-allowed">保存</button></div>
 </div></div>
 <script id="data" type="application/json">[]</script>
 <script>
@@ -128,6 +131,13 @@ if (SCOPE) {
   document.getElementById('s').placeholder = '在本主题 ' + SCOPE.size + ' 篇文献正文中检索…';
 }
 const QKEY='yg_quotes';
+// 从摘抄页「检索原文」等入口带 ?q= 打开：自动填入检索框（数据加载完成后 refreshSearch 会触发）
+(function(){
+  try{
+    const q0=new URLSearchParams(location.search).get('q');
+    if(q0){ const s=document.getElementById('s'); if(s) s.value=q0; }
+  }catch(e){}
+})();
 // ===== 本地缓存（IndexedDB）：数据按内容 hash 存本机，下次打开秒开 =====
 const CACHE_VER={"_main.json":"07fec95f0bdb","_books.json":"52d51a905f6b","_books_en.json":"c27023f4cf98"};
 const DB_NAME='libraryFind', STORE='json';
@@ -288,25 +298,48 @@ function linkOf(u,q){
   }
   return '';
 }
+// 检索短码 → 摘抄记录里的原文定位（url/anchor/para）
+function locOf(u){
+  if(!u) return null;
+  const p=u.split(':');
+  if(p[0]==='L'){
+    const f=(p[2]==='index'||!p[2])?'index.html':p[2]+'.html';
+    const ver=BOOKVER[p[1]]?'?v='+BOOKVER[p[1]]:'';
+    const para=(p[3]&&p[3]!=='0')?p[3]:'';
+    return {url:`/library/books/${p[1]}/${f}${ver}`, anchor:para?('p'+para):'', para:para?Number(para):0, type:'book'};
+  }
+  if(p[0]==='A'){
+    const eid=p[1], sid=p[2];
+    return {url:`/lit-archive/papers/${eid}.html`, anchor:(sid?`s-${eid}-${sid}`:''), para:0, type:'paper'};
+  }
+  return null;
+}
 function hi(t,q){if(!q)return esc(t);const i=t.toLowerCase().indexOf(q.toLowerCase());
  if(i<0)return esc(t);return esc(t.slice(0,i))+'<mark>'+esc(t.slice(i,i+q.length))+'</mark>'+esc(t.slice(i+q.length))}
 let CUR=null;
 function askQuote(i){
   const r=D[i]; if(!r) return;
-  CUR=r;
-  document.getElementById('qt').value=r.t;
+  const t=(r.t||'').trim();
+  const loc=locOf(r.u);
+  const src=(r.s||'')+(r.l?' · '+r.l:'');
+  CUR={t:t, note:'', src:src, url:(loc?loc.url:''), type:(loc?loc.type:''), topic:'', book:(r.s||''),
+       anchor:(loc?loc.anchor:''), anchorOff:0, para:(loc?loc.para:0)};
+  const qt=document.getElementById('qt'), qe=document.getElementById('qempty'), qb=document.getElementById('qsave');
+  if(qt) qt.textContent=t;
+  if(qe) qe.style.display=t?'none':'block';
+  if(qb){ qb.disabled=!t; qb.style.opacity=t?1:.45; qb.style.cursor=t?'pointer':'not-allowed'; }
   document.getElementById('qn').value='';
-  document.getElementById('qsrc').textContent='来源：'+r.s+(r.l?' · '+r.l:'');
+  document.getElementById('qsrc').textContent='来源：'+src+(loc?'':'（无直接原文链接，将记为检索来源）');
   document.getElementById('qmodal').style.display='flex';
 }
-function closeQ(){document.getElementById('qmodal').style.display='none'}
+function closeQ(){document.getElementById('qmodal').style.display='none';CUR=null}
 function saveQ(){
-  const t=document.getElementById('qt').value.trim();
-  if(!t){alert('内容不能为空');return}
+  if(!CUR||!CUR.t||!CUR.t.trim()){alert('请先从检索结果点「摘抄整句」');return}
   const n=document.getElementById('qn').value.trim();
   const a=qLoad();
-  a.push({t:t,note:n,src:(CUR?CUR.s+(CUR.l?' · '+CUR.l:''):''),url:'/library/find.html',
-          tm:Date.now(),id:'q'+Date.now()+Math.floor(Math.random()*1000)});
+  a.push({t:CUR.t, note:n, src:CUR.src, url:(CUR.url||'/library/find.html'), type:(CUR.type||''), topic:'', book:(CUR.book||''),
+          tm:Date.now(), id:'q'+Date.now()+Math.floor(Math.random()*1000),
+          anchor:(CUR.anchor||''), anchorOff:0, para:(CUR.para||0)});
   qSave(a); closeQ();
   if(typeof gPush==='function') gPush();
   alert('已加入摘抄');
