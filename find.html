@@ -40,7 +40,100 @@ mark{background:#ffe08a;padding:0}
 #qbox .btns .ok{background:#8a5a2b;color:#fff;border:0}
 #qbox #qt{white-space:pre-wrap;word-break:break-word;min-height:4em;max-height:12em;overflow:auto;padding:.6em;border:1px solid #ddd;border-radius:6px;background:#faf7f1;font:inherit;box-sizing:border-box;user-select:text}
 #qbox .qro-hint{font-size:.85em;color:#b23b3b;margin-top:.4em}
-</style>  <script data-sw-register>if ('serviceWorker' in navigator) {
+</style><script>
+(function(){
+  window.forceRefreshPWAInit = function(){
+    var btn=document.getElementById('forceRefreshBtn');
+    var st=document.getElementById('forceRefreshStatus');
+    if(!btn || btn.dataset.forceRefreshBound) return;
+    btn.dataset.forceRefreshBound='1';
+    function setStatus(t){ if(st) st.textContent=t || ''; }
+    btn.addEventListener('click', async function(){
+      if(btn.disabled) return;
+      if(!navigator.onLine){ setStatus('当前离线，请联网后再刷新'); return; }
+      if(!('serviceWorker' in navigator) || !('caches' in window)){
+        setStatus('当前浏览器不支持强制刷新缓存'); return;
+      }
+      btn.disabled=true;
+      try{
+        setStatus('正在检查更新…');
+        var reg = await Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise(function(_, reject){ setTimeout(function(){ reject(new Error('离线缓存组件未就绪')); }, 8000); })
+        ]);
+        try { if(reg && typeof reg.update === 'function') await reg.update(); } catch(e){}
+        await new Promise(function(r){ setTimeout(r, 120); });
+        var deadline = Date.now() + 15000;
+        while((reg.installing || reg.waiting) && Date.now() < deadline){
+          await new Promise(function(r){ setTimeout(r, 150); });
+        }
+        // 从本站当前 sw.js 读取 CACHE 名，动态得到缓存前缀，不写死 archive/library/offline。
+        var swUrl = (reg.active && reg.active.scriptURL) ? reg.active.scriptURL : new URL('sw.js', reg.scope).href;
+        try {
+          var u = new URL(swUrl);
+          u.searchParams.set('t', String(Date.now()));
+          swUrl = u.href;
+        } catch(e){}
+        var swResp = await fetch(swUrl, {cache:'no-store'});
+        if(!swResp || !swResp.ok) throw new Error('读取 sw.js 失败');
+        var swText = await swResp.text();
+        var m = swText.match(/const\s+CACHE\s*=\s*['"]([^'"]+)['"]/);
+        if(!m || !m[1]) throw new Error('未识别本站缓存名');
+        var cacheName = m[1];
+        var cut = cacheName.lastIndexOf('-');
+        var cachePrefix = cut > 0 ? cacheName.slice(0, cut + 1) : '';
+        if(!cachePrefix) throw new Error('未识别本站缓存前缀');
+
+        setStatus('正在清理本站旧缓存…');
+        var keys = await caches.keys();
+        var del = keys.filter(function(k){ return k.indexOf(cachePrefix) === 0; });
+        await Promise.all(del.map(function(k){ return caches.delete(k); }));
+
+        setStatus('正在读取最新页面清单…');
+        var manifestUrl = new URL('sw-manifest.json', reg.scope);
+        manifestUrl.searchParams.set('t', String(Date.now()));
+        var mr = await fetch(manifestUrl.href, {cache:'no-store'});
+        if(!mr || !mr.ok) throw new Error('读取页面清单失败');
+        var manifest = await mr.json();
+        var pages = manifest.pages || [];
+        var version = manifest.version;
+        if(!pages.length || !version) throw new Error('页面清单为空或缺少版本');
+        var cache = await caches.open(cachePrefix + version);
+        var total = pages.length;
+        var ok = 0;
+        var base = reg.scope;
+        setStatus('正在重新下载 0 / ' + total + ' 项…');
+        // 每页带 ?t= 时间戳 + no-store，绕开浏览器与 GitHub Pages CDN 的旧页缓存。
+        for(var i=0; i<total; i+=4){
+          var batch = pages.slice(i, i+4);
+          await Promise.all(batch.map(async function(p){
+            try{
+              var key = new URL(p, base).href;
+              var fu = new URL(key);
+              fu.searchParams.set('t', String(Date.now()));
+              var r = await fetch(fu.href, {cache:'no-store', headers:{'Cache-Control':'no-cache'}});
+              if(r && r.ok){ await cache.put(key, r.clone()); ok++; }
+            }catch(e){}
+          }));
+          setStatus('正在重新下载 ' + ok + ' / ' + total + ' 项…');
+        }
+        if(ok < total){
+          setStatus('部分完成：已刷新 ' + ok + ' / ' + total + ' 项，请再点一次');
+          btn.disabled=false;
+          return;
+        }
+        setStatus('✅ 已刷新 ' + ok + ' / ' + total + ' 项，正在重新打开主页…');
+        location.replace(location.pathname + '?t=' + Date.now());
+      }catch(e){
+        setStatus('刷新失败：' + (e && e.message ? e.message : '请重试'));
+        btn.disabled=false;
+      }
+    });
+  };
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', window.forceRefreshPWAInit);
+  else window.forceRefreshPWAInit();
+})();
+</script>  <script data-sw-register>if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/library/sw.js', {scope: '/library/'}).then(reg => {
     // 全库缓存由前台分批慢补：页面有完整网络栈，不受 SW install 超时限制。
     // 读 sw-manifest 拿清单，逐批 fetch + caches.put，已缓存的跳过。
@@ -92,6 +185,10 @@ mark{background:#ffe08a;padding:0}
  <a href="https://sukaman.github.io/citations/" style="color:#6b6560;text-decoration:none;padding:.35em .9em">引用分析</a>
 </nav>
 <div class="wrap" style="padding-top:4em">
+<div id="forceRefreshWrap" style="border:1px solid #d6cfc4;border-radius:8px;padding:.7em .9em;margin:.7em 0;background:#fff;font:14px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;color:#4a3f34">
+  <button id="forceRefreshBtn" type="button" style="border:1px solid #8a5a2b;background:#fff;color:#8a5a2b;border-radius:6px;padding:.42em 1em;cursor:pointer;font-size:.95em">🔄 强制刷新</button>
+  <span id="forceRefreshStatus" aria-live="polite" style="color:#6b6560;font-size:.85em;margin-left:.7em"></span>
+</div>
 <h1 id="ttl">全库检索</h1>
 <div class="tip" id="scope" style="display:none"></div>
 <div class="tip">输入关键词 → 定位到所在整句 → 可整句摘抄（存本机，与摘抄页、手机同步）</div>
@@ -116,7 +213,7 @@ mark{background:#ffe08a;padding:0}
 const D=[];                     // 全部记录（主库 + 书库，运行时填充）
 let MAIN_N=0;                   // 主库句数（教材+档案）
 // ===== 主题限定：find.html?theme=N 只检索该大主题下的文献正文 =====
-const THEMES = {"1":{"name":"特长教育","ids":["1","2","3","20","4","6","5","7","8","21","22","23","24","25","26","27","28","29","30","31","55","56","57","58","60","61","62","63","64","65"]},"2":{"name":"国际教育","ids":["9","12","15","16","32","53","10","11","33","36","17","18"]},"3":{"name":"身体哲学","ids":["13","14"]},"4":{"name":"政治哲学","ids":["37"]},"5":{"name":"教育伦理学","ids":["38"]},"6":{"name":"语文","ids":["40","41","42","43","44","39"]},"7":{"name":"Goldman 可靠性主义与社会认识论","ids":["45","46","47","48"]},"8":{"name":"杜威教育哲学","ids":["52","51","49","50"]},"9":{"name":"教育心理学","ids":["54"]},"10":{"name":"教育评价话语","ids":["67","68","69","70","73","74","75","76","78","79","80","81","92"]},"11":{"name":"教育公平","ids":["78","27","29","89","58","63","18","95","97","98","99","103","104","107","114","115","116","119","55","60","62","93","82","94"]}};
+const THEMES = {"1":{"name":"特长教育","ids":["1","2","3","20","4","6","5","7","8","21","22","23","24","25","26","27","28","29","30","31","55","56","57","58","60","61","62","63","64","65"]},"2":{"name":"国际教育","ids":["9","12","15","16","32","53","10","11","33","36","17","18"]},"3":{"name":"身体哲学","ids":["13","14"]},"4":{"name":"政治哲学","ids":["37"]},"5":{"name":"教育哲学","ids":["38","120"]},"6":{"name":"语文","ids":["40","41","42","43","44","39"]},"7":{"name":"Goldman 可靠性主义与社会认识论","ids":["45","46","47","48"]},"8":{"name":"杜威","ids":["52","51","49","50"]},"9":{"name":"教育心理学","ids":["54"]},"10":{"name":"教育评价话语","ids":["67","68","69","70","73","74","75","76","78","79","80","81","92"]},"11":{"name":"教育公平","ids":["78","27","29","89","58","63","18","95","97","98","99","103","104","107","114","115","116","119","55","60","62","93","82","94"]}};
 const BOOKVER = {"dewey":"1798369976","arendt":"1798369976","green":"1798369976","edpsych":"1798369976","epistemology":"1798369977","book":"1798369977","book2":"1798369977","knowledgeina":"1798369977","book3":"1798369977","book4":"1798369977"};   // 各书构建版本，拼进书页链接 ?v= 绕开旧缓存
 const _thArg = new URLSearchParams(location.search).get('theme');
 const SCOPE = (_thArg && THEMES[_thArg]) ? new Set(THEMES[_thArg].ids.map(String)) : null;
